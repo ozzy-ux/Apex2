@@ -19,7 +19,7 @@ test('circuit loop length is realistic full-scale (~2.8 to 3.25 km)', () => {
 test('all track samples are finite, unit-orthogonal, and within realistic banking', () => {
   for (const s of circuit.samples) {
     assert.ok(Number.isFinite(s.position.x) && Number.isFinite(s.position.y) && Number.isFinite(s.position.z));
-    assert.ok(Math.abs(s.bankAngle) <= 0.15, `Bank angle too steep: ${s.bankAngle}`);
+    assert.ok(Math.abs(s.bankAngle) <= 0.24, `Bank angle too steep: ${s.bankAngle}`);
     const tLen = Math.hypot(s.tangent.x, s.tangent.y, s.tangent.z);
     const rLen = Math.hypot(s.right.x, s.right.y, s.right.z);
     const uLen = Math.hypot(s.up.x, s.up.y, s.up.z);
@@ -47,7 +47,7 @@ test('track loop closes smoothly without seam jump', () => {
 
 test('track has genuine elevation change (hillside circuit)', () => {
   const deltaY = circuit.maxElevation - circuit.minElevation;
-  assert.ok(deltaY >= 14 && deltaY <= 30, `Unexpected elevation range: ${deltaY.toFixed(2)}m`);
+  assert.ok(deltaY >= 30 && deltaY <= 55, `Unexpected elevation range: ${deltaY.toFixed(2)}m`);
 });
 
 test('terrain never pokes through the asphalt surface along the entire circuit', () => {
@@ -97,3 +97,26 @@ test('pit lane entry and exit sit flush with main straight asphalt surface', () 
     `Pit exit overhangs centerline: offset=${exitTrack.signedOffset.toFixed(2)}`
   );
 });
+
+test('no road, kerb, barrier, or shoulder edge folds backward on tight hairpins', () => {
+  const { samples } = circuit;
+  const n = samples.length;
+  for (const extra of [0, 1.4, 3.8, 4.95]) {
+    for (const side of [-1, 1] as const) {
+      for (let i = 0; i < n; i++) {
+        const s0 = samples[i];
+        const s1 = samples[(i + 1) % n];
+        const l0 = side * (s0.halfWidth + extra);
+        const l1 = side * (s1.halfWidth + extra);
+        const dx = s1.position.x + s1.right.x * l1 - (s0.position.x + s0.right.x * l0);
+        const dz = s1.position.z + s1.right.z * l1 - (s0.position.z + s0.right.z * l0);
+        const dot = dx * s0.tangent.x + dz * s0.tangent.z;
+        assert.ok(
+          dot > 0,
+          `Edge pinched/folded at sample ${i}, side ${side}, extra ${extra}m (dot=${dot.toFixed(2)})`
+        );
+      }
+    }
+  }
+});
+

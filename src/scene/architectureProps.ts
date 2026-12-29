@@ -62,10 +62,10 @@ function buildPitGarageComplex(
   g.add(core);
   geometries.push(coreGeo);
 
-  // Rear concrete service wall
-  const rearGeo = new THREE.BoxGeometry(W, groundH + upperH, 0.8);
+  // Rear concrete service wall (slightly inset from side walls to avoid coplanar corner z-fighting)
+  const rearGeo = new THREE.BoxGeometry(W - 2.16, groundH + upperH, 0.8);
   const rear = new THREE.Mesh(rearGeo, mats.concrete);
-  rear.position.set(0, (groundH + upperH) * 0.5, -D * 0.5 + 0.4);
+  rear.position.set(0, (groundH + upperH) * 0.5, -D * 0.5 + 0.42);
   rear.castShadow = true;
   rear.receiveShadow = true;
   g.add(rear);
@@ -345,7 +345,7 @@ function buildRaceControlTower(
     mats.signage,
     mats.signage,
   ]);
-  sign.position.set(1.2, 20.6, 9.0);
+  sign.position.set(1.2, 20.6, 10.02);
   sign.castShadow = true;
   g.add(sign);
 
@@ -577,10 +577,10 @@ function buildGrandstand(
   const riserStepZ = D / (rows + 1);
   const totalRise = rows * riserStepY;
 
-  // Rear architectural concourse support wall
-  const rearWallGeo = new THREE.BoxGeometry(W, totalRise + 2.8, 1.2);
+  // Rear architectural concourse support wall (slightly inset from wing walls to prevent coplanar z-fighting)
+  const rearWallGeo = new THREE.BoxGeometry(W - 1.46, totalRise + 2.8, 1.2);
   const rearWall = new THREE.Mesh(rearWallGeo, mats.cladding);
-  rearWall.position.set(0, (totalRise + 2.8) * 0.5, -D * 0.5 + 0.6);
+  rearWall.position.set(0, (totalRise + 2.8) * 0.5, -D * 0.5 + 0.62);
   rearWall.castShadow = true;
   rearWall.receiveShadow = true;
   g.add(rearWall);
@@ -626,7 +626,8 @@ function buildGrandstand(
   for (let r = 0; r < rows; r++) {
     const ry = 0.8 + r * riserStepY;
     const rz = D * 0.5 - (r + 1.2) * riserStepZ;
-    const stepGeo = new THREE.BoxGeometry(W - 1.5, ry, riserStepZ + 0.14);
+    // Slightly extend step width into wing walls so ends never share coplanar faces with inner wing faces
+    const stepGeo = new THREE.BoxGeometry(W - 1.42, ry, riserStepZ + 0.14);
     const step = new THREE.Mesh(stepGeo, mats.concrete);
     step.position.set(0, ry * 0.5, rz);
     step.receiveShadow = true;
@@ -715,22 +716,23 @@ function buildFootbridge(
   g.rotation.y = fb.rotationY;
 
   const span = fb.spanLength;
-  const deckY = 7.4;
+  const deckY = Math.max(7.4, fb.deckClearanceY - fb.baseY);
+  const towerH = deckY + 2.6;
 
-  // Concrete & steel stair towers on both ends
-  const towerGeo = new THREE.BoxGeometry(4.4, 9.6, 3.8);
+  // Concrete & steel stair towers on both ends anchored cleanly down into steep slopes
+  const towerGeo = new THREE.BoxGeometry(4.4, towerH, 3.8);
   const capGeo = new THREE.BoxGeometry(4.8, 0.55, 4.2);
   geometries.push(towerGeo, capGeo);
 
   for (const tz of [-span * 0.5, span * 0.5]) {
     const t = new THREE.Mesh(towerGeo, mats.concrete);
-    t.position.set(0, 4.8, tz);
+    t.position.set(0, towerH * 0.5, tz);
     t.castShadow = true;
     t.receiveShadow = true;
     g.add(t);
 
     const cap = new THREE.Mesh(capGeo, mats.cladding);
-    cap.position.set(0, 9.85, tz);
+    cap.position.set(0, towerH + 0.25, tz);
     g.add(cap);
   }
 

@@ -10,6 +10,7 @@ import {
   getBarrierOffsetAt,
   isPitCorridorSideLeft,
   queryGravelTrapAt,
+  queryKerbAt,
   type SafetyLayout,
 } from './safetyMath';
 
@@ -38,6 +39,10 @@ export interface CarState {
   pitch: number;
   /** Chassis roll (rad) following track banking + cornering body roll */
   roll: number;
+  /** Exact road-plane pitch (rad) aligning wheels & contact shadow to slope */
+  roadPitch: number;
+  /** Exact road-plane roll (rad) aligning wheels & contact shadow to banking */
+  roadRoll: number;
   braking: boolean;
   gear: number; // -1 = R, 0 = N, 1..6
   rpm: number;  // 0..1 normalized
@@ -194,16 +199,26 @@ function sampleGroundHeight(
   const roadY = pos.y + roadEdgeClamped * Math.sin(bankAngle);
 
   const distFromCenter = Math.abs(signedOffset);
-  let y = roadY;
+  const side: -1 | 1 = signedOffset >= 0 ? 1 : -1;
+  const distFromEdge = distFromCenter - halfWidth;
+  // Match rendered asphalt crown cross-section (+0.032 m at center tapering to ~0 at edges)
+  const crownRatio = clamp(distFromCenter / Math.max(0.1, halfWidth), 0, 1);
+  const crownY = distFromCenter <= halfWidth ? 0.032 * (1 - crownRatio * 0.55) : 0;
+  // Match rendered gentle shoulder runoff (-0.012 m at edge to -0.085 m at fence) so cars never drop into a trench
+  const shoulderDrop =
+    distFromEdge > 0 ? clamp(0.012 + (distFromEdge / 3.9) * 0.073, 0.012, 0.085) : 0;
+  const kerb = queryKerbAt(nearestIdx, side, distFromEdge, n, safetyLayout.kerbs);
+  let y = roadY + (kerb.onKerb ? kerb.liftY + kerb.sausageLift : crownY - shoulderDrop);
   let offRoadBlend = 0;
-  if (distFromCenter > halfWidth + 1.1) {
-    // Follow actual terrain (plus raked gravel mound when over a trap) without clamping height
-    const side: -1 | 1 = signedOffset >= 0 ? 1 : -1;
-    const distFromEdge = distFromCenter - halfWidth;
+  if (distFromEdge > 3.9 && !kerb.onKerb) {
+    // Only blend toward raw recessed terrain behind the fence line
     const gravel = queryGravelTrapAt(nearestIdx, side, distFromEdge, n, safetyLayout.gravelTraps);
     const terrainY = getTerrainHeight(x, z, circuit) + (gravel.inGravel ? gravel.moundOffset : 0);
-    offRoadBlend = clamp((distFromCenter - (halfWidth + 1.1)) / 1.4, 0, 1);
-    y = roadY + (terrainY - roadY) * offRoadBlend;
+    offRoadBlend = clamp((distFromEdge - 3.9) / 1.4, 0, 1);
+    y = y + (terrainY - y) * offRoadBlend;
+  } else if (distFromEdge > 0 && !kerb.onKerb) {
+    // Slight chassis compliance on grass shoulder while staying flush with the gentle slope
+    offRoadBlend = clamp(distFromEdge / 2.0, 0, 0.35);
   }
 
   return { y, tangent, right, up, halfWidth, signedOffset, s, bankAngle, offRoadBlend };
@@ -254,6 +269,8 @@ export function createInitialCarState(circuit: CircuitData): CarState {
     wheelSpin: 0,
     pitch: slopePitch,
     roll: -pt.bankAngle,
+    roadPitch: slopePitch,
+    roadRoll: -pt.bankAngle,
     braking: false,
     gear: 1,
     rpm: 0.12,
@@ -269,9 +286,14 @@ export function createInitialCarState(circuit: CircuitData): CarState {
   };
 }
 
-function classifySurface(absOffset: number, halfWidth: number, inGravel: boolean): TrackSurface {
+function classifySurface(
+  absOffset: number,
+  halfWidth: number,
+  onKerb: boolean,
+  inGravel: boolean
+): TrackSurface {
+  if (onKerb) return 'kerb';
   if (absOffset <= halfWidth + 0.15) return 'asphalt';
-  if (absOffset <= halfWidth + 1.35) return 'kerb';
   if (inGravel) return 'gravel';
   return 'grass';
 }
@@ -290,15 +312,28 @@ export function stepCarPhysics(
   const prevProgress = prevNearest.sample.t;
   const absOffPrev = Math.abs(prevNearest.signedOffset);
   const sidePrev: -1 | 1 = prevNearest.signedOffset >= 0 ? 1 : -1;
+  const prevDistFromEdge = absOffPrev - prevNearest.sample.halfWidth;
 
+  const prevKerb = queryKerbAt(
+    prevNearest.index,
+    sidePrev,
+    prevDistFromEdge,
+    n,
+    safetyLayout.kerbs
+  );
   const prevGravel = queryGravelTrapAt(
     prevNearest.index,
     sidePrev,
-    absOffPrev - prevNearest.sample.halfWidth,
+    prevDistFromEdge,
     n,
     safetyLayout.gravelTraps
   );
-  const surface = classifySurface(absOffPrev, prevNearest.sample.halfWidth, prevGravel.inGravel);
+  const surface = classifySurface(
+    absOffPrev,
+    prevNearest.sample.halfWidth,
+    prevKerb.onKerb,
+    prevGravel.inGravel
+  );
   const offTrack = surface === 'gravel' || surface === 'grass';
 
   // Longitudinal acceleration, braking & surface drag
@@ -393,20 +428,98 @@ export function stepCarPhysics(
   }
 
   let lat = nearest.signedOffset;
+  let impactPitch = 0;
+  let impactRoll = 0;
   if (Math.abs(lat) > maxLateral) {
     const clampedLat = Math.sign(lat) * maxLateral;
     const push = clampedLat - lat;
     x += nearest.sample.right.x * push;
     z += nearest.sample.right.z * push;
     lat = clampedLat;
-    // Deflect velocity & scrub speed slightly on barrier scrape
-    speed *= 0.84;
-    const trackYaw = Math.atan2(nearest.sample.tangent.x, nearest.sample.tangent.z);
-    const alignTarget = speed >= 0 ? trackYaw : normalizeAngle(trackYaw + Math.PI);
-    heading = lerpAngle(heading, alignTarget, Math.min(1, dt * 8));
+    // Realistic angle-dependent barrier response using horizontal velocity relative to wall
+    const rLenH = Math.hypot(nearest.sample.right.x, nearest.sample.right.z) || 1;
+    const nX = (side * nearest.sample.right.x) / rLenH;
+    const nZ = (side * nearest.sample.right.z) / rLenH;
+    const tLenH = Math.hypot(nearest.sample.tangent.x, nearest.sample.tangent.z) || 1;
+    const tX = nearest.sample.tangent.x / tLenH;
+    const tZ = nearest.sample.tangent.z / tLenH;
+    const moveSign = speed >= 0 ? 1 : -1;
+    const velDirX = Math.sin(heading) * moveSign;
+    const velDirZ = Math.cos(heading) * moveSign;
+    const intoWall = velDirX * nX + velDirZ * nZ;
+
+    if (intoWall > 0.02) {
+      const alongWall = velDirX * tX + velDirZ * tZ;
+      const shockScale = Math.min(1, absSpeed / 25);
+
+      if (intoWall >= 0.85) {
+        // Direct / steep head-on impact: absorb energy and rebound straight back without turning forward
+        if (absSpeed > 5.0) {
+          speed = -moveSign * Math.min(3.8, absSpeed * 0.16);
+          const rebound = Math.min(0.24, absSpeed * 0.008);
+          x -= nX * rebound;
+          z -= nZ * rebound;
+          lat -= side * rebound;
+        } else {
+          speed *= 0.25;
+          if (Math.abs(speed) < 0.4) speed = 0;
+        }
+        impactPitch = moveSign * intoWall * shockScale * 0.065;
+      } else if (intoWall >= 0.38) {
+        // Medium angled crash: heavy speed scrub, small bounce clear of rail, gentle deflection only if clearly angled
+        if (absSpeed > 0.35) {
+          speed *= Math.max(0.7, 1 - intoWall * 0.28);
+          const bounce = Math.min(0.18, intoWall * absSpeed * 0.004);
+          x -= nX * bounce;
+          z -= nZ * bounce;
+          lat -= side * bounce;
+          if (Math.abs(alongWall) > 0.18) {
+            const wallSign = alongWall > 0 ? 1 : -1;
+            const trackYaw = Math.atan2(tX, tZ);
+            const travelYaw = wallSign === 1 ? trackYaw : normalizeAngle(trackYaw + Math.PI);
+            const alignTarget = moveSign === 1 ? travelYaw : normalizeAngle(travelYaw + Math.PI);
+            const deflectRate = 1.6 + Math.abs(alongWall) * 3.8;
+            heading = lerpAngle(heading, alignTarget, Math.min(1, dt * deflectRate));
+          }
+        } else {
+          speed *= 0.4;
+        }
+        impactPitch = moveSign * intoWall * shockScale * 0.04;
+        impactRoll = side * shockScale * 0.045;
+      } else {
+        // Shallow glancing scrape: brush smoothly along the rail keeping most speed and travel direction
+        if (absSpeed > 0.35) {
+          speed *= Math.max(0.88, 1 - intoWall * 0.16);
+          const wallSign = alongWall >= 0 ? 1 : -1;
+          const trackYaw = Math.atan2(tX, tZ);
+          const travelYaw = wallSign === 1 ? trackYaw : normalizeAngle(trackYaw + Math.PI);
+          const alignTarget = moveSign === 1 ? travelYaw : normalizeAngle(travelYaw + Math.PI);
+          const deflectRate = 2.0 + intoWall * 4.5;
+          heading = lerpAngle(heading, alignTarget, Math.min(1, dt * deflectRate));
+        }
+        impactRoll = side * shockScale * 0.028;
+      }
+    }
   }
 
-  // Ground car height, slope pitch, and roll to asphalt or true off-track/gravel surface
+  // Kerb & apex sausage-curb collision check across car body + wheels
+  const kerbCheck = queryKerbAt(
+    nearest.index,
+    side,
+    Math.abs(lat) - nearest.sample.halfWidth,
+    n,
+    safetyLayout.kerbs
+  );
+  if (kerbCheck.isSausage && absSpeed > 3) {
+    // Solid bump deflection nudges the car gently back toward the track when cutting deep over a sausage curb
+    const inward = -side * 0.14;
+    x += nearest.sample.right.x * inward;
+    z += nearest.sample.right.z * inward;
+    lat += inward;
+    speed *= 0.94;
+  }
+
+  // Ground car height, slope pitch, and roll to asphalt, raised kerbs, or off-track grass
   const ground = sampleGroundHeight(x, z, nearest.index, circuit, safetyLayout);
   const forwardX = Math.sin(heading);
   const forwardZ = Math.cos(heading);
@@ -414,13 +527,15 @@ export function stepCarPhysics(
   const leftCarX = Math.cos(heading);
   const leftCarZ = -Math.sin(heading);
 
-  const forwardDotTrack = forwardX * ground.tangent.x + forwardZ * ground.tangent.z;
-  const forwardSlopeY = forwardDotTrack >= 0 ? ground.tangent.y : -ground.tangent.y;
-  let slopePitch = -Math.asin(clamp(forwardSlopeY, -0.45, 0.45));
-  let groundRoll = -ground.bankAngle * Math.sign(forwardDotTrack || 1);
+  // Exact road-plane pitch & roll projected onto car heading (handles diagonal/drifting angles smoothly)
+  const ny = Math.max(0.25, ground.up.y);
+  const dotForwardN = ground.up.x * forwardX + ground.up.z * forwardZ;
+  const dotLeftN = ground.up.x * leftCarX + ground.up.z * leftCarZ;
+  let slopePitch = clamp(Math.atan2(dotForwardN, ny), -0.45, 0.45);
+  let groundRoll = clamp(Math.atan2(-dotLeftN, ny), -0.45, 0.45);
 
-  if (ground.offRoadBlend > 0.01) {
-    // Sample surface height across the car's footprint so chassis hugs sloped runoff / gravel
+  if (ground.offRoadBlend > 0.01 || kerbCheck.onKerb) {
+    // Sample surface height across the car's footprint so chassis hugs sloped grass & raised beveled kerbs
     const halfLen = 1.45;
     const halfTrack = 0.85;
     const yFront = samplePointSurfaceY(x + forwardX * halfLen, z + forwardZ * halfLen, circuit, safetyLayout);
@@ -430,22 +545,40 @@ export function stepCarPhysics(
     const terrainPitch = -Math.atan2(yFront - yBack, halfLen * 2);
     // Positive Z rotation lifts local left (+X at h=0) upward
     const terrainRoll = Math.atan2(yLeft - yRight, halfTrack * 2);
-    const w = ground.offRoadBlend;
+    const w = kerbCheck.onKerb ? Math.max(ground.offRoadBlend, 0.92) : ground.offRoadBlend;
     slopePitch = slopePitch + (clamp(terrainPitch, -0.45, 0.45) - slopePitch) * w;
     groundRoll = groundRoll + (clamp(terrainRoll, -0.45, 0.45) - groundRoll) * w;
   }
 
+  // Tactile rumble vibration on kerbs and sharp kick on apex sausage curbs
+  let rumblePitch = 0;
+  let rumbleRoll = 0;
+  if (kerbCheck.onKerb && absSpeed > 1.5) {
+    const rumbleSpeed = clamp(absSpeed / 30, 0.15, 1.0);
+    const phase = ground.s * 3.8;
+    rumblePitch = Math.sin(phase) * 0.018 * kerbCheck.rumbleFactor * rumbleSpeed;
+    rumbleRoll = Math.cos(phase * 1.15) * 0.028 * kerbCheck.rumbleFactor * rumbleSpeed;
+    if (kerbCheck.isSausage) {
+      rumblePitch += 0.055 * rumbleSpeed;
+      rumbleRoll += side * 0.065 * rumbleSpeed;
+    }
+  }
+
   const accelPitch = clamp(-accel * 0.0022, -0.045, 0.045);
-  const targetPitch = slopePitch + accelPitch;
-
   const lateralG = clamp(yawRate * absSpeed * 0.0038, -0.08, 0.08);
-  const targetRoll = groundRoll - lateralG;
+  const targetPitch = slopePitch + accelPitch + rumblePitch + impactPitch;
+  const targetRoll = groundRoll - lateralG + rumbleRoll + impactRoll;
 
-  const tiltRate = offTrack ? 6.5 : 10;
+  const roadTiltRate = kerbCheck.onKerb ? 24 : 18;
+  const roadTiltAlpha = 1 - Math.exp(-roadTiltRate * dt);
+  const roadPitch = state.roadPitch + (slopePitch - state.roadPitch) * roadTiltAlpha;
+  const roadRoll = state.roadRoll + (groundRoll - state.roadRoll) * roadTiltAlpha;
+
+  const tiltRate = kerbCheck.onKerb ? 18 : offTrack ? 6.5 : 10;
   const tiltAlpha = 1 - Math.exp(-tiltRate * dt);
   const pitch = state.pitch + (targetPitch - state.pitch) * tiltAlpha;
   const roll = state.roll + (targetRoll - state.roll) * tiltAlpha;
-  const yRate = ground.offRoadBlend > 0.01 || offTrack ? 8.5 : 20;
+  const yRate = kerbCheck.onKerb ? 26 : ground.offRoadBlend > 0.01 || offTrack ? 8.5 : 20;
   const yAlpha = 1 - Math.exp(-yRate * dt);
   const maxYOffset = ground.offRoadBlend > 0.01 || offTrack ? 0.45 : 0.35;
   const y = clamp(state.y + (ground.y - state.y) * yAlpha, ground.y - maxYOffset, ground.y + maxYOffset);
@@ -484,6 +617,8 @@ export function stepCarPhysics(
     wheelSpin,
     pitch,
     roll,
+    roadPitch,
+    roadRoll,
     braking,
     gear,
     rpm,

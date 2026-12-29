@@ -236,47 +236,51 @@ function buildShoulderVerges(
       const s = samples[i % n];
       const v = (i === n ? totalLength : s.s) / 4.2;
 
-      const latInner = side * (s.halfWidth + 0.16);
-      const latMid = side * (s.halfWidth + 1.35);
-      const latOuter = side * (s.halfWidth + 2.55);
+      const lat0 = side * (s.halfWidth + 0.16);
+      const lat1 = side * (s.halfWidth + 1.45);
+      const lat2 = side * (s.halfWidth + 3.90);
+      const lat3 = side * (s.halfWidth + 4.95);
 
       const pitIn = queryNearestPit(
-        s.position.x + s.right.x * latInner,
-        s.position.z + s.right.z * latInner,
+        s.position.x + s.right.x * lat0,
+        s.position.z + s.right.z * lat0,
         circuit
       );
       const sinkForPit = side === -1 && pitIn.distance < pitIn.halfWidth + 1.1 ? -0.24 : 0;
 
-      const pIn = [
-        s.position.x + s.right.x * latInner + s.up.x * (-0.012 + sinkForPit),
-        s.position.y + s.right.y * latInner + s.up.y * (-0.012 + sinkForPit),
-        s.position.z + s.right.z * latInner + s.up.z * (-0.012 + sinkForPit),
+      const pt = (lat: number, yOff: number): [number, number, number] => [
+        s.position.x + s.right.x * lat + s.up.x * yOff,
+        s.position.y + s.right.y * lat + s.up.y * yOff,
+        s.position.z + s.right.z * lat + s.up.z * yOff,
       ];
-      const pMid = [
-        s.position.x + s.right.x * latMid + s.up.x * (-0.075 + sinkForPit),
-        s.position.y + s.right.y * latMid + s.up.y * (-0.075 + sinkForPit),
-        s.position.z + s.right.z * latMid + s.up.z * (-0.075 + sinkForPit),
-      ];
-      const pOutX = s.position.x + s.right.x * latOuter;
-      const pOutZ = s.position.z + s.right.z * latOuter;
-      const pOutY = getTerrainHeight(pOutX, pOutZ, circuit) - 0.18 + sinkForPit;
 
-      if (side === 1) {
-        pushVert(positions, uvs, colors, pIn[0], pIn[1], pIn[2], 0, v, 0.94, 0.91, 0.86);
-        pushVert(positions, uvs, colors, pMid[0], pMid[1], pMid[2], 0.55, v, 0.88, 0.84, 0.77);
-        pushVert(positions, uvs, colors, pOutX, pOutY, pOutZ, 1.1, v, 0.68, 0.69, 0.58);
-      } else {
-        pushVert(positions, uvs, colors, pOutX, pOutY, pOutZ, 0, v, 0.68, 0.69, 0.58);
-        pushVert(positions, uvs, colors, pMid[0], pMid[1], pMid[2], 0.55, v, 0.88, 0.84, 0.77);
-        pushVert(positions, uvs, colors, pIn[0], pIn[1], pIn[2], 1.1, v, 0.94, 0.91, 0.86);
+      const p0 = pt(lat0, -0.012 + sinkForPit);
+      const p1 = pt(lat1, -0.045 + sinkForPit);
+      const p2 = pt(lat2, -0.085 + sinkForPit);
+      const p3X = s.position.x + s.right.x * lat3;
+      const p3Z = s.position.z + s.right.z * lat3;
+      const p3RoadRef = s.position.y + lat3 * Math.sin(s.bankAngle);
+      const p3Y = Math.min(getTerrainHeight(p3X, p3Z, circuit) - 0.18, p3RoadRef - 0.24) + sinkForPit;
+
+      const cols: Array<{ p: [number, number, number]; u: number; c: [number, number, number] }> = [
+        { p: p0, u: 0.0, c: [0.94, 0.91, 0.86] },
+        { p: p1, u: 0.45, c: [0.84, 0.82, 0.72] },
+        { p: p2, u: 1.05, c: [0.58, 0.68, 0.46] },
+        { p: [p3X, p3Y, p3Z], u: 1.35, c: [0.46, 0.60, 0.36] },
+      ];
+      if (side === -1) cols.reverse();
+      for (const col of cols) {
+        const uVal = side === -1 ? 1.35 - col.u : col.u;
+        pushVert(positions, uvs, colors, col.p[0], col.p[1], col.p[2], uVal, v, col.c[0], col.c[1], col.c[2]);
       }
     }
 
     for (let i = 0; i < n; i++) {
-      const a = i * 3;
-      const b = a + 3;
+      const a = i * 4;
+      const b = a + 4;
       indices.push(a, a + 1, b, a + 1, b + 1, b);
       indices.push(a + 1, a + 2, b + 1, a + 2, b + 2, b + 1);
+      indices.push(a + 2, a + 3, b + 2, a + 3, b + 3, b + 2);
     }
 
     const geometry = new THREE.BufferGeometry();
@@ -397,8 +401,8 @@ function buildPitLaneAndApron(
   });
   const apronMesh = new THREE.Mesh(apronGeo, apronMat);
   apronMesh.name = 'PaddockApron';
-  // Top face sits at y = 2.005 (smooth 1.5 cm lip next to pit lane y = 2.020)
-  apronMesh.position.set(2, 1.795, 51.4);
+  // Top face sits at y = 1.985 (clean 3.5 cm step below pit lane y = 2.020, 6.5 cm above grass terrace)
+  apronMesh.position.set(2, 1.775, 51.4);
   apronMesh.receiveShadow = true;
   meshes.push(apronMesh);
   geometries.push(apronGeo);
@@ -672,9 +676,12 @@ function buildTerrainLayer(
     const z = posAttr.getZ(i) + centerZ;
 
     let y = getTerrainHeight(x, z, circuit);
-    // Keep outer skirt cleanly below the inner detailed patch where they overlap
-    if (isOuterSkirt && Math.abs(x) < 610 && Math.abs(z + 195) < 500) {
-      y -= 1.4;
+    // Keep outer skirt cleanly recessed well below the entire inner detailed patch so coarse
+    // outer-mountain triangles never bridge upward through steep banked hairpins or crests.
+    if (isOuterSkirt && Math.abs(x) < 620 && Math.abs(z + 195) < 510) {
+      y -= 22.0;
+    } else if (isOuterSkirt && Math.abs(x) < 660 && Math.abs(z + 195) < 550) {
+      y -= 6.0;
     } else if (isOuterSkirt) {
       y += yShift;
     }
@@ -800,7 +807,7 @@ export function buildStep1Circuit(
     3800,
     88,
     88,
-    -0.25,
+    -0.65,
     true,
     -195
   );

@@ -148,6 +148,81 @@ export function queryGravelTrapAt(
   return { inGravel: false, moundOffset: 0 };
 }
 
+export interface KerbCollisionResult {
+  onKerb: boolean;
+  liftY: number;
+  isSausage: boolean;
+  sausageLift: number;
+  rumbleFactor: number;
+}
+
+/**
+ * Queries whether a point near the track edge intersects a raised beveled kerb strip
+ * or one of the yellow/black sausage curbs placed inside strong apexes.
+ * Matches safetyProps.ts profW/profH and sausage placement exactly.
+ */
+export function queryKerbAt(
+  sampleIdx: number,
+  side: -1 | 1,
+  distFromEdge: number,
+  n: number,
+  kerbs: KerbSpan[]
+): KerbCollisionResult {
+  for (const kSpan of kerbs) {
+    if (kSpan.side !== side) continue;
+    if (!isIndexInCircularSpan(sampleIdx, kSpan.startIndex, kSpan.endIndex, n)) continue;
+
+    const segCount = circularSpanLength(kSpan.startIndex, kSpan.endIndex, n);
+    if (segCount < 2) continue;
+    const pos = circularSpanLength(kSpan.startIndex, sampleIdx, n);
+    const uFade = pos / segCount;
+    const endTaper = Math.min(1, Math.min(uFade * 6, (1 - uFade) * 6));
+    const widthScale = 0.45 + 0.55 * endTaper;
+
+    // Rendered kerb starts at halfWidth - 0.12 and spans profW = [0, 0.32, 1.15, 1.38] * widthScale
+    const localW = distFromEdge + 0.12;
+    const w1 = 0.32 * widthScale;
+    const w2 = 1.15 * widthScale;
+    const w3 = 1.38 * widthScale;
+
+    if (localW < -0.05 || localW > w3 + 0.05) continue;
+
+    let liftY = 0;
+    if (localW <= w1) {
+      const t = Math.max(0, localW / Math.max(0.01, w1));
+      liftY = t * 0.07 * endTaper;
+    } else if (localW <= w2) {
+      const t = (localW - w1) / Math.max(0.01, w2 - w1);
+      liftY = (0.07 + t * 0.065) * endTaper;
+    } else {
+      const t = Math.min(1, (localW - w2) / Math.max(0.01, w3 - w2));
+      liftY = 0.135 * endTaper * (1 - t);
+    }
+
+    // Check raised yellow/black sausage curbs placed every 3 samples inside apex kerbs
+    let isSausage = false;
+    let sausageLift = 0;
+    if (kSpan.kind === 'apex' && pos > 3 && pos < segCount - 3) {
+      const mod = pos % 3;
+      const alongProximity = mod === 0 ? 1 : 0;
+      if (alongProximity > 0 && Math.abs(distFromEdge - 0.82) < 0.42) {
+        const radial = 1 - Math.abs(distFromEdge - 0.82) / 0.42;
+        isSausage = true;
+        sausageLift = 0.16 * radial;
+      }
+    }
+
+    return {
+      onKerb: true,
+      liftY,
+      isSausage,
+      sausageLift,
+      rumbleFactor: endTaper,
+    };
+  }
+  return { onKerb: false, liftY: 0, isSausage: false, sausageLift: 0, rumbleFactor: 0 };
+}
+
 /**
  * Finds contiguous spans along the closed loop matching a predicate.
  */
@@ -258,33 +333,10 @@ export function buildSafetyLayout(circuit: CircuitData): SafetyLayout {
     }
   }
 
-  // 2. Sculpted Gravel Traps on the OUTSIDE of high-speed / heavy-braking bends
-  // Detect left (curv > 0 => outside +1) and right (curv < 0 => outside -1) turns separately
-  // so quick left-right transitions never merge opposite-sign corners!
+  // 2. Gravel traps & tire walls removed for a clean woodland circuit silhouette.
+  // Keeping gravelTraps empty ensures getBarrierOffsetAt pulls fences, posts, signage,
+  // foliage, and car containment bounds cleanly back to the 3.8 m track shoulder.
   const gravelTraps: GravelTrapSpan[] = [];
-  for (const outsideSide of [1, -1] as const) {
-    const spans = findContiguousSpans(
-      n,
-      (i) => (outsideSide === 1 ? samples[i].curvature > 0.0092 : samples[i].curvature < -0.0092),
-      6,
-      4
-    );
-    spans.forEach(([sIdx, eIdx]) => {
-      const midIdx = (sIdx + Math.floor(circularSpanLength(sIdx, eIdx, n) * 0.5)) % n;
-      const curv = samples[midIdx].curvature;
-      // Skip any gravel trap that would intrude on the pit lane / paddock apron side
-      if (outsideSide === -1 && isPitCorridorSideLeft(samples[midIdx])) return;
-      const depth = Math.min(14.5, 9.5 + Math.abs(curv) * 240);
-      gravelTraps.push({
-        id: `gravel-${gravelTraps.length}`,
-        startIndex: (sIdx - 4 + n) % n,
-        endIndex: (eIdx + 6) % n,
-        side: outsideSide,
-        depthMeters: depth,
-        innerOffsetFromEdge: 1.95,
-      });
-    });
-  }
 
   // 3. Braking Distance Boards (200 / 150 / 100 / 50m before major braking entries)
   const brakingBoards: BrakingBoardSpec[] = [];

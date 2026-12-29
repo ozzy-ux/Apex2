@@ -55,39 +55,87 @@ test('test car slows down and stops cleanly under braking', () => {
   assert.equal(car.braking, true);
 });
 
-test('all gravel traps stay level with road edge and keep car grounded on gravel surface', async () => {
-  const { getTerrainHeight } = await import('./trackMath.ts');
-  const { getGravelMeshSurfaceOffset, circularSpanLength } = await import('./safetyMath.ts');
-  const n = circuit.samples.length;
+test('hitting the fence while driving wrong-way keeps the car heading wrong-way instead of flipping forward', () => {
+  const start = createInitialCarState(circuit);
+  const wrongWayHeading = start.heading + Math.PI;
+  const nearest = queryNearestTrack(start.x, start.z, circuit);
+  // Place car right beside the right wall angled slightly into it while moving wrong-way
+  const maxLat =
+    nearest.sample.halfWidth +
+    getBarrierOffsetAt(nearest.index, 1, circuit.samples.length, safety.gravelTraps) -
+    1.05;
+  let car = {
+    ...start,
+    x: nearest.sample.position.x + nearest.sample.right.x * (maxLat + 0.1),
+    z: nearest.sample.position.z + nearest.sample.right.z * (maxLat + 0.1),
+    heading: wrongWayHeading - 0.35,
+    speed: 18,
+  };
+  const fwdXBefore = Math.sin(car.heading);
+  const fwdZBefore = Math.cos(car.heading);
+  const dotBefore = fwdXBefore * nearest.sample.tangent.x + fwdZBefore * nearest.sample.tangent.z;
+  assert.ok(dotBefore < -0.5, 'test setup should point against track forward tangent');
 
-  for (const gt of safety.gravelTraps) {
-    const len = circularSpanLength(gt.startIndex, gt.endIndex, n);
-    const midIdx = (gt.startIndex + Math.floor(len / 2)) % n;
-    const s = circuit.samples[midIdx];
-
-    for (const frac of [0.25, 0.5, 0.75]) {
-      const distOut = gt.innerOffsetFromEdge + frac * gt.depthMeters;
-      const lat = gt.side * (s.halfWidth + distOut);
-      const x = s.position.x + s.right.x * lat;
-      const z = s.position.z + s.right.z * lat;
-      const nr = queryNearestTrack(x, z, circuit);
-      const terrainY = getTerrainHeight(x, z, circuit);
-      const gravelY = terrainY + getGravelMeshSurfaceOffset(frac);
-
-      assert.ok(
-        Math.abs(terrainY - (nr.roadY - 0.14)) < 0.08,
-        `${gt.id} frac=${frac} dropped off road level: terrainY=${terrainY.toFixed(2)} vs roadY-0.14=${(nr.roadY - 0.14).toFixed(2)}`
-      );
-
-      let car = createInitialCarState(circuit);
-      car = { ...car, x, y: gravelY, z, heading: Math.atan2(s.tangent.x, s.tangent.z), speed: 0 };
-      car = stepCarPhysics(car, { throttle: 0, brake: 0, steer: 0, handbrake: false }, 1 / 60, circuit, safety);
-
-      assert.equal(car.surface, 'gravel', `${gt.id} frac=${frac} should classify as gravel`);
-      assert.ok(
-        Math.abs(car.y - gravelY) < 0.08,
-        `${gt.id} frac=${frac} car floated/sank: carY=${car.y.toFixed(3)} vs gravelY=${gravelY.toFixed(3)}`
-      );
-    }
+  for (let i = 0; i < 45; i++) {
+    car = stepCarPhysics(car, { throttle: 0.5, brake: 0, steer: 0, handbrake: false }, 1 / 60, circuit, safety);
   }
+  const fwdXAfter = Math.sin(car.heading);
+  const fwdZAfter = Math.cos(car.heading);
+  const afterNearest = queryNearestTrack(car.x, car.z, circuit);
+  const dotAfter = fwdXAfter * afterNearest.sample.tangent.x + fwdZAfter * afterNearest.sample.tangent.z;
+  assert.ok(
+    dotAfter < -0.5,
+    `expected wrong-way car to stay aligned against forward tangent after barrier scrape, got dot=${dotAfter.toFixed(2)}`
+  );
 });
+
+test('direct head-on fence hit rebounds or stops without rotating the car forward', () => {
+  const start = createInitialCarState(circuit);
+  const nearest = queryNearestTrack(start.x, start.z, circuit);
+  const trackYaw = Math.atan2(nearest.sample.tangent.x, nearest.sample.tangent.z);
+  const maxLat =
+    nearest.sample.halfWidth +
+    getBarrierOffsetAt(nearest.index, 1, circuit.samples.length, safety.gravelTraps) -
+    1.05;
+  let car = {
+    ...start,
+    x: nearest.sample.position.x + nearest.sample.right.x * (maxLat + 0.1),
+    z: nearest.sample.position.z + nearest.sample.right.z * (maxLat + 0.1),
+    heading: trackYaw - Math.PI / 2, // dead straight 90° into the right fence
+    speed: 30,
+  };
+  const initialHeading = car.heading;
+  // First impact frame should rebound slightly backward instead of slipping forward
+  car = stepCarPhysics(car, { throttle: 0, brake: 0, steer: 0, handbrake: false }, 1 / 60, circuit, safety);
+  assert.ok(car.speed < 0, `expected head-on rebound speed < 0, got ${car.speed.toFixed(2)}`);
+  assert.ok(
+    Math.abs(car.heading - initialHeading) < 0.01,
+    `expected head-on hit not to rotate heading, delta=${Math.abs(car.heading - initialHeading).toFixed(4)}`
+  );
+});
+
+test('shallow glancing fence scrape preserves momentum and glides along wall', () => {
+  const start = createInitialCarState(circuit);
+  const nearest = queryNearestTrack(start.x, start.z, circuit);
+  const trackYaw = Math.atan2(nearest.sample.tangent.x, nearest.sample.tangent.z);
+  const maxLat =
+    nearest.sample.halfWidth +
+    getBarrierOffsetAt(nearest.index, 1, circuit.samples.length, safety.gravelTraps) -
+    1.05;
+  let car = {
+    ...start,
+    x: nearest.sample.position.x + nearest.sample.right.x * (maxLat + 0.1),
+    z: nearest.sample.position.z + nearest.sample.right.z * (maxLat + 0.1),
+    heading: trackYaw - 0.24, // shallow ~14° forward graze
+    speed: 30,
+  };
+  for (let i = 0; i < 30; i++) {
+    car = stepCarPhysics(car, { throttle: 0, brake: 0, steer: 0, handbrake: false }, 1 / 60, circuit, safety);
+  }
+  const afterNearest = queryNearestTrack(car.x, car.z, circuit);
+  const dotAfter = Math.sin(car.heading) * afterNearest.sample.tangent.x + Math.cos(car.heading) * afterNearest.sample.tangent.z;
+  assert.ok(car.speed > 13, `expected glancing scrape to retain speed > 13 m/s, got ${car.speed.toFixed(2)}`);
+  assert.ok(dotAfter > 0.9, `expected glancing scrape to glide forward along rail, got dot=${dotAfter.toFixed(2)}`);
+});
+
+

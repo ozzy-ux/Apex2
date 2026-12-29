@@ -38,7 +38,6 @@ export function buildTestCar(): TestCarRig {
 
   const bodyPivot = new THREE.Group();
   bodyPivot.name = 'Car_ChassisPivot';
-  group.add(bodyPivot);
 
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
@@ -104,12 +103,17 @@ export function buildTestCar(): TestCarRig {
     shadowMat
   );
 
+  // Road-aligned pivot keeps wheels and contact shadow flush on steep banks & slopes
+  const groundPivot = new THREE.Group();
+  groundPivot.add(bodyPivot);
+  group.add(groundPivot);
+
   // Soft grounded contact shadow decal (zero shadow-map rebuild cost while driving)
   const shadowGeo = new THREE.PlaneGeometry(2.55, 5.15);
   shadowGeo.rotateX(-Math.PI / 2);
   const shadowMesh = new THREE.Mesh(shadowGeo, shadowMat);
   shadowMesh.position.y = 0.04;
-  group.add(shadowMesh);
+  groundPivot.add(shadowMesh);
   geometries.push(shadowGeo);
 
   // Sculpted side-profile main body extruded across car width
@@ -237,7 +241,7 @@ export function buildTestCar(): TestCarRig {
     const rim = new THREE.Mesh(rimGeo, rimMat);
     spinGroup.add(tire, rim);
     steerPivot.add(spinGroup);
-    group.add(steerPivot);
+    groundPivot.add(steerPivot);
     if (isFront) frontWheelPivots.push(steerPivot);
     wheelMeshes.push(spinGroup);
   }
@@ -250,9 +254,12 @@ export function buildTestCar(): TestCarRig {
       group.position.set(state.x, state.y, state.z);
       group.rotation.order = 'YXZ';
       group.rotation.y = state.heading;
+      groundPivot.rotation.order = 'ZXY';
+      groundPivot.rotation.x = state.roadPitch;
+      groundPivot.rotation.z = state.roadRoll;
       bodyPivot.rotation.order = 'ZXY';
-      bodyPivot.rotation.x = state.pitch;
-      bodyPivot.rotation.z = state.roll;
+      bodyPivot.rotation.x = state.pitch - state.roadPitch;
+      bodyPivot.rotation.z = state.roll - state.roadRoll;
 
       for (const fp of frontWheelPivots) {
         fp.rotation.y = state.steerAngle;

@@ -63,10 +63,10 @@ export interface CircuitData {
  * Control points chosen for a Spa / Red Bull Ring inspired European hillside circuit:
  * - Long flat main straight running West -> East (+X) along z = 92
  * - Heavy-braking Turn 1 climbing left hairpin (aligned with existing grandstands/pit lane)
- * - Sweeping East forest loop (~3.03 km total) climbing across rolling ridges
- * - Mid-valley S-curves dipping south toward the central meadow
- * - High North ridge crest (~26.8 m peak)
- * - Dramatic West autumn-forest downhill double-hairpin back onto the main straight
+ * - Sweeping East forest climb rising sharply onto a high ridge
+ * - Pinched mid-valley S-curves plunging down toward the central meadow
+ * - High blind North ridge crest (~46 m peak)
+ * - Dramatic West autumn-forest plunging drift double-hairpin back onto the main straight
  */
 export const MAIN_CONTROL_POINTS: Vec3[] = [
   // Start / Finish straight (West -> East) — anchored for paddock & grandstands
@@ -75,32 +75,32 @@ export const MAIN_CONTROL_POINTS: Vec3[] = [
   { x: 0, y: 2.0, z: 92 },    // Start/Finish anchor area
   { x: 88, y: 2.2, z: 92 },
   { x: 175, y: 3.2, z: 92 },  // Braking zone into T1
-  // Turn 1: wide climbing left hairpin
-  { x: 254, y: 5.8, z: 72 },
-  { x: 304, y: 8.8, z: 2 },
-  { x: 274, y: 11.4, z: -76 },
-  // Turn 2-3: flowing uphill East forest bend
-  { x: 382, y: 13.8, z: -154 },
-  { x: 472, y: 16.5, z: -262 },
-  { x: 422, y: 19.6, z: -396 },
-  { x: 276, y: 21.8, z: -438 },
-  // Turn 4-5: swooping mid-valley S-curves dipping south toward the infield ridge
-  { x: 178, y: 17.6, z: -312 },
-  { x: 132, y: 14.8, z: -168 },
-  { x: 32, y: 16.8, z: -194 },
-  // Turn 6-7: long climbing back straight to high North crest
-  { x: -54, y: 22.0, z: -316 },
-  { x: -148, y: 26.2, z: -438 },
-  { x: -298, y: 26.8, z: -468 },
-  { x: -436, y: 23.0, z: -398 },
-  // Turn 8-9: dramatic West autumn-forest downhill double-hairpin
-  { x: -482, y: 17.6, z: -264 },
-  { x: -376, y: 13.4, z: -172 },
-  { x: -454, y: 9.6, z: -86 },
-  { x: -432, y: 5.6, z: 22 },
-  // Turn 10: valley sweeper onto main straight
-  { x: -318, y: 3.2, z: 76 },
-  { x: -216, y: 2.3, z: 89 },
+  // Turn 1: sharper climbing left hairpin
+  { x: 256, y: 6.5, z: 76 },
+  { x: 294, y: 11.2, z: 12 },
+  { x: 252, y: 15.8, z: -64 },
+  // Turn 2-3: flowing uphill East forest climb
+  { x: 376, y: 20.5, z: -138 },
+  { x: 472, y: 26.8, z: -254 },
+  { x: 418, y: 34.0, z: -388 },
+  { x: 268, y: 37.5, z: -432 },
+  // Turn 4-5: plunging technical mid-valley S-curves
+  { x: 174, y: 28.0, z: -316 },
+  { x: 136, y: 17.5, z: -178 },
+  { x: 26, y: 20.8, z: -186 },
+  // Turn 6-7: steep climb to blind North ridge crest
+  { x: -46, y: 31.5, z: -306 },
+  { x: -146, y: 42.5, z: -428 },
+  { x: -292, y: 46.0, z: -462 },
+  { x: -426, y: 38.5, z: -396 },
+  // Turn 8-9: plunging West autumn-forest drift double-hairpin
+  { x: -478, y: 26.0, z: -268 },
+  { x: -386, y: 18.2, z: -196 },
+  { x: -458, y: 12.2, z: -102 },
+  { x: -418, y: 6.2, z: 16 },
+  // Turn 10: wide valley sweeper onto main straight
+  { x: -312, y: 3.2, z: 76 },
+  { x: -214, y: 2.3, z: 89 },
 ];
 
 export const PIT_CONTROL_POINTS: Vec3[] = [
@@ -360,8 +360,8 @@ export function buildCircuitData(sampleCount = 780, pitSampleCount = 90): Circui
     const flatRight = vecNorm(vecCross(tangent, worldUp));
 
     const curv = smoothCurv[i];
-    // Natural motorsport banking: tilt OUTSIDE edge UP (curv > 0 turns LEFT => +right goes UP)
-    const bankAngle = clamp(curv * 4.2, -0.115, 0.115);
+    // Dramatic motorsport banking (~12° peak): tilt OUTSIDE edge UP on high-speed sweepers & hairpins
+    const bankAngle = clamp(curv * 6.8, -0.21, 0.21);
     const cosB = Math.cos(bankAngle);
     const sinB = Math.sin(bankAngle);
 
@@ -373,8 +373,27 @@ export function buildCircuitData(sampleCount = 780, pitSampleCount = 90): Circui
     };
     const up = vecNorm(vecCross(right, tangent));
 
-    // *Blur*-ready arcade combat width: 19.0 m straights, widening up to 22.0 m in corners
-    const halfWidth = 9.5 + clamp(Math.abs(curv) * 65, 0, 1.5);
+    // Variable *Blur*-style width: wide battleground main straight (~19.6 m),
+    // smoothly pinching to ~13.8-14.5 m in technical S-curves & over the blind crest,
+    // and flaring wider (+1.6 m) through hard hairpins to reward big drifts.
+    const sCurvePinch =
+      smoothstep(-390, -300, pos.z) *
+      smoothstep(-115, -180, pos.z) *
+      smoothstep(-20, 40, pos.x) *
+      smoothstep(235, 165, pos.x);
+    const crestPinch =
+      smoothstep(-260, -345, pos.z) *
+      smoothstep(140, 20, pos.x) *
+      smoothstep(-470, -370, pos.x);
+    const pinchFactor = clamp(Math.max(sCurvePinch, crestPinch * 0.88), 0, 1);
+    const baseHalfWidth = lerp(9.7, 6.85, pinchFactor);
+    const hairpinFlare = clamp((Math.abs(curv) - 0.011) * 58, 0, 1.05);
+    const mainStraightAnchor = smoothstep(55, 84, pos.z) * smoothstep(225, 165, Math.abs(pos.x));
+    const halfWidth = clamp(
+      lerp(baseHalfWidth + hairpinFlare, 9.75, mainStraightAnchor),
+      6.75,
+      10.4
+    );
 
     // Curvature > 0 (turning LEFT) => inside apex is -right; curvature < 0 (turning RIGHT) => apex is +right
     const apexPull = clamp(-curv * 240, -1, 1);
@@ -426,66 +445,8 @@ export function buildCircuitData(sampleCount = 780, pitSampleCount = 90): Circui
     });
   }
 
-  // Precompute smooth outer-corner runoff shelves matching safetyMath gravel trap footprints
-  // so gravel traps and tire barriers sit on level, driveable shelves instead of plunging off hillsides.
-  const computeSideRunoff = (outsideSide: -1 | 1): number[] => {
-    const flags = new Array<boolean>(sampleCount);
-    for (let i = 0; i < sampleCount; i++) {
-      const c = rotated[i].curvature;
-      flags[i] = outsideSide === 1 ? c > 0.0092 : c < -0.0092;
-    }
-    // Fill tiny gaps (<= 4 samples) matching safetyMath.findContiguousSpans
-    const filled = flags.slice();
-    for (let i = 0; i < sampleCount; i++) {
-      if (!flags[i]) {
-        let leftTrue = false;
-        let rightTrue = false;
-        for (let k = 1; k <= 4; k++) {
-          if (flags[(i - k + sampleCount) % sampleCount]) leftTrue = true;
-          if (flags[(i + k) % sampleCount]) rightTrue = true;
-        }
-        if (leftTrue && rightTrue) filled[i] = true;
-      }
-    }
-
-    const raw = new Array<number>(sampleCount).fill(0);
-    for (let i = 0; i < sampleCount; i++) {
-      if (!filled[i]) continue;
-      const p = rotated[i].position;
-      // Skip pit lane / paddock side along the main straight
-      if (outsideSide === -1 && p.z > 74 && p.x > -168 && p.x < 176) continue;
-      const depth = Math.min(14.5, 9.5 + Math.abs(rotated[i].curvature) * 240);
-      // Cover gravel innerOffset (1.95) + depth + barrier/tire clearance (~4.0 m margin)
-      raw[i] = 1.95 + depth + 4.0;
-    }
-
-    // Expand each high-curvature span by [-6, +8] (covering gravel trap entry/exit lead-in)
-    // and cosine-taper over ±10 additional samples so the shelf blends naturally into hillside verges.
-    const out = new Array<number>(sampleCount).fill(0);
-    for (let i = 0; i < sampleCount; i++) {
-      if (raw[i] <= 0) continue;
-      const target = raw[i];
-      for (let d = -16; d <= 18; d++) {
-        const idx = (i + d + sampleCount) % sampleCount;
-        let w = 1;
-        if (d < -6) {
-          w = smoothstep(-16, -6, d);
-        } else if (d > 8) {
-          w = 1 - smoothstep(8, 18, d);
-        }
-        const val = target * w;
-        if (val > out[idx]) out[idx] = val;
-      }
-    }
-    return out;
-  };
-
-  const runoffRightArr = computeSideRunoff(1);
-  const runoffLeftArr = computeSideRunoff(-1);
-  for (let i = 0; i < sampleCount; i++) {
-    rotated[i].runoffRight = runoffRightArr[i];
-    rotated[i].runoffLeft = runoffLeftArr[i];
-  }
+  // Outer-corner runoff shelves are kept at 0 now that gravel traps & tire walls are removed,
+  // allowing natural hillside grass and woodland verges to flow right up to the track shoulder.
 
   // Build pit lane samples and smoothly conform BOTH junctions to exact main track surface elevation
   const pitRaw: Vec3[] = [];
@@ -697,21 +658,35 @@ export function getTerrainHeight(x: number, z: number, circuit = getCircuitData(
     h = lerp(h, pit.pitY - 0.14, pitBlend);
   }
 
-  // Softly blend toward main track corridor (always stays slightly below road edge so zero Z-fighting).
-  // Extend the flat roadbed outward behind gravel traps on the outside of bends so runoffs stay level.
+  // Broad rolling hillside berm lifting surrounding meadows & trackside props near road elevation,
+  // tapering softly down into the valley over ~80 m (keeps paddock & grandstand terraces flat).
+  const inMainTerrace =
+    paddockMask > 0.1 || gsMainMask > 0.1 || gsT1Mask > 0.1;
+  const distOut = nearest.distance - nearest.sample.halfWidth;
+  if (!inMainTerrace && distOut < 82) {
+    // Broad level-ish terrace just outside the fence (+4.5..+22 m) easing softly into natural hills
+    const bermWeight = 1 - smoothstep(14, 82, distOut);
+    const bermTargetY = nearest.roadY - 0.14 + (n2 - 0.5) * 1.4 * smoothstep(10, 48, distOut);
+    h = lerp(h, Math.max(h, bermTargetY), bermWeight * 0.94);
+  }
+
+  // Softly blend toward main track corridor, keeping the entire flat shoulder out to the fence
+  // clear so terrain triangles never cut through asphalt, shoulders, or steep banked hairpins.
   const sideRunoff =
     nearest.signedOffset >= 0 ? nearest.sample.runoffRight : nearest.sample.runoffLeft;
-  const roadEdge = nearest.sample.halfWidth + Math.max(1.85, sideRunoff);
-  const shoulderBlend = 1 - smoothstep(roadEdge, roadEdge + 24, nearest.distance);
-  const targetRoadbedY = nearest.roadY - 0.14;
+  const roadEdge = nearest.sample.halfWidth + Math.max(5.6, sideRunoff);
+  const shoulderBlend = 1 - smoothstep(roadEdge, roadEdge + 9.0, nearest.distance);
+  const targetRoadbedY = nearest.roadY - 0.46;
   h = lerp(h, targetRoadbedY, shoulderBlend);
 
-  // Guarantee terrain never pokes above asphalt inside road corridor
-  if (nearest.distance < nearest.sample.halfWidth + 1.1) {
-    h = Math.min(h, nearest.roadY - 0.16);
+  // Guarantee terrain never pokes above asphalt or the flat shoulder strip (even between grid vertices)
+  if (nearest.distance < nearest.sample.halfWidth + 3.6) {
+    h = Math.min(h, nearest.roadY - 0.56);
+  } else if (nearest.distance < nearest.sample.halfWidth + 5.6) {
+    h = Math.min(h, nearest.roadY - 0.42);
   }
   if (pit.distance < pit.halfWidth + 0.9) {
-    h = Math.min(h, pit.pitY - 0.15);
+    h = Math.min(h, pit.pitY - 0.22);
   }
 
   return h;

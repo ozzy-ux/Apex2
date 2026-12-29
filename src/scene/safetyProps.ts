@@ -8,7 +8,6 @@ import {
   buildSafetyLayout,
   circularSpanLength,
   getBarrierOffsetAt,
-  getGravelMoundOffset,
   type SafetyLayout,
 } from './safetyMath';
 import type { SafetyTextureSet } from './safetyTextures';
@@ -147,90 +146,6 @@ function createKerbMeshes(
   return kerbGroup;
 }
 
-function createGravelTraps(
-  circuit: CircuitData,
-  layout: SafetyLayout,
-  textures: SafetyTextureSet,
-  geometries: THREE.BufferGeometry[],
-  materials: THREE.Material[]
-): THREE.Group {
-  const gGroup = new THREE.Group();
-  gGroup.name = 'GravelTraps';
-
-  const gMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    map: textures.gravelMap,
-    bumpMap: textures.gravelBump,
-    bumpScale: 0.06,
-    roughness: 0.96,
-    metalness: 0.0,
-    envMapIntensity: 0.18,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
-  });
-  materials.push(gMat);
-
-  const n = circuit.samples.length;
-  const ds = circuit.totalLength / n;
-  const cols = 6;
-
-  for (const gt of layout.gravelTraps) {
-    const segCount = circularSpanLength(gt.startIndex, gt.endIndex, n);
-    if (segCount < 3) continue;
-
-    const positions: number[] = [];
-    const uvs: number[] = [];
-    const indices: number[] = [];
-
-    for (let k = 0; k <= segCount; k++) {
-      const idx = (gt.startIndex + k) % n;
-      const s = circuit.samples[idx];
-      const u = k / segCount;
-      const taper = Math.sin(u * Math.PI);
-      const depth = gt.depthMeters * (0.45 + 0.55 * taper);
-      const vDist = (k * ds) / 5.0;
-
-      for (let j = 0; j < cols; j++) {
-        const colIdx = gt.side === 1 ? j : cols - 1 - j;
-        const frac = colIdx / (cols - 1);
-        const distOut = gt.innerOffsetFromEdge + frac * depth;
-        const lat = gt.side * (s.halfWidth + distOut);
-        const x = s.position.x + s.right.x * lat;
-        const z = s.position.z + s.right.z * lat;
-        const groundY = getTerrainHeight(x, z, circuit);
-        // Subtle raked mound rising gently at back edge into tire stack (clears terrain cleanly)
-        const mound = getGravelMoundOffset(frac);
-        const y = groundY + mound;
-        positions.push(x, y, z);
-        uvs.push(distOut / 4.2, vDist);
-      }
-    }
-
-    for (let k = 0; k < segCount; k++) {
-      const rA = k * cols;
-      const rB = (k + 1) * cols;
-      for (let j = 0; j < cols - 1; j++) {
-        indices.push(rA + j, rA + j + 1, rB + j, rA + j + 1, rB + j + 1, rB + j);
-      }
-    }
-
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    geo.setIndex(indices);
-    geo.computeVertexNormals();
-
-    const mesh = new THREE.Mesh(geo, gMat);
-    mesh.name = gt.id;
-    mesh.receiveShadow = true;
-    gGroup.add(mesh);
-    geometries.push(geo);
-  }
-
-  return gGroup;
-}
-
 function createGuardrailsAndFencing(
   circuit: CircuitData,
   layout: SafetyLayout,
@@ -324,7 +239,8 @@ function createGuardrailsAndFencing(
       const lat = span.side * (s.halfWidth + offsetFromEdge);
       const x = s.position.x + s.right.x * lat;
       const z = s.position.z + s.right.z * lat;
-      const gy = getTerrainHeight(x, z, circuit);
+      const shoulderRefY = s.position.y + lat * Math.sin(s.bankAngle) - 0.085;
+      const gy = Math.max(getTerrainHeight(x, z, circuit), shoulderRefY);
       return { idx, s, x, z, gy, vDist: (kIdx * ds) / 5.5 };
     };
 
@@ -382,9 +298,10 @@ function createGuardrailsAndFencing(
 
         if (k % 2 === 0) {
           const yaw = Math.atan2(a.s.tangent.x, a.s.tangent.z);
-          _dummy.position.set(a.x, a.gy + 0.42, a.z);
+          // Extend post bottom 0.75 m deeper into shoulder/hillside while keeping top at gy + 0.90
+          _dummy.position.set(a.x, a.gy + 0.045, a.z);
           _dummy.rotation.set(0, yaw, 0);
-          _dummy.scale.set(0.18, 0.96, 0.18);
+          _dummy.scale.set(0.18, 1.71, 0.18);
           _dummy.updateMatrix();
           woodPostMatrices.push(_dummy.matrix.clone());
         }
@@ -536,122 +453,6 @@ function createGuardrailsAndFencing(
   }
 
   return bGroup;
-}
-
-function createTireBarrierStacks(
-  circuit: CircuitData,
-  layout: SafetyLayout,
-  textures: SafetyTextureSet,
-  geometries: THREE.BufferGeometry[],
-  materials: THREE.Material[]
-): THREE.Group {
-  const tGroup = new THREE.Group();
-  tGroup.name = 'TireBarrierStacks';
-
-  const tireMat = new THREE.MeshStandardMaterial({
-    color: 0x33353a,
-    bumpMap: textures.tireTreadBump,
-    bumpScale: 0.03,
-    roughness: 0.92,
-    metalness: 0.0,
-    envMapIntensity: 0.14,
-  });
-  const beltMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    map: textures.tireBeltMap,
-    roughness: 0.84,
-    metalness: 0.0,
-    envMapIntensity: 0.18,
-    side: THREE.DoubleSide,
-  });
-  materials.push(tireMat, beltMat);
-
-  const n = circuit.samples.length;
-  const ds = circuit.totalLength / n;
-  const tireMatrices: THREE.Matrix4[] = [];
-
-  for (const gt of layout.gravelTraps) {
-    const segCount = circularSpanLength(gt.startIndex, gt.endIndex, n);
-    if (segCount < 4) continue;
-
-    const beltPos: number[] = [];
-    const beltUv: number[] = [];
-    const beltIdx: number[] = [];
-
-    for (let k = 1; k < segCount; k++) {
-      const idx = (gt.startIndex + k) % n;
-      const nextIdx = (gt.startIndex + k + 1) % n;
-      const s = circuit.samples[idx];
-      const sNext = circuit.samples[nextIdx];
-      const backOffset = getBarrierOffsetAt(idx, gt.side, n, layout.gravelTraps) - 0.95;
-      const nextBackOffset = getBarrierOffsetAt(nextIdx, gt.side, n, layout.gravelTraps) - 0.95;
-      const lat = gt.side * (s.halfWidth + backOffset);
-      const nextLat = gt.side * (sNext.halfWidth + nextBackOffset);
-      const x = s.position.x + s.right.x * lat;
-      const z = s.position.z + s.right.z * lat;
-      const nx = sNext.position.x + sNext.right.x * nextLat;
-      const nz = sNext.position.z + sNext.right.z * nextLat;
-      const gy = getTerrainHeight(x, z, circuit);
-      const segLen = Math.hypot(nx - x, nz - z);
-      const subCount = Math.max(1, Math.ceil(segLen / 1.85));
-      const yaw = Math.atan2(s.tangent.x, s.tangent.z);
-
-      // Stack 3 flattened tires high along the back edge facing oncoming gravel runoff
-      for (let sub = 0; sub < subCount; sub++) {
-        const f = sub / subCount;
-        const tx = x + (nx - x) * f;
-        const tz = z + (nz - z) * f;
-        const tgy = sub === 0 ? gy : getTerrainHeight(tx, tz, circuit);
-        for (let tier = 0; tier < 3; tier++) {
-          _dummy.position.set(tx, tgy + 0.22 + tier * 0.36, tz);
-          _dummy.rotation.set(Math.PI / 2, 0, yaw);
-          _dummy.scale.set(1.0, 1.0, 0.92);
-          _dummy.updateMatrix();
-          tireMatrices.push(_dummy.matrix.clone());
-        }
-      }
-
-      // Painted conveyor-belt face wrapping the track-facing side of the tire wall
-      const fx = x - s.right.x * gt.side * 0.56;
-      const fz = z - s.right.z * gt.side * 0.56;
-      const v = (k * ds) / 5.0;
-      beltPos.push(fx, gy + 0.08, fz, fx, gy + 1.12, fz);
-      beltUv.push(v, 0, v, 1);
-    }
-
-    const pairs = beltPos.length / 6;
-    for (let i = 0; i < pairs - 1; i++) {
-      const a = i * 2;
-      beltIdx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
-    }
-    if (pairs > 1) {
-      const bGeo = new THREE.BufferGeometry();
-      bGeo.setAttribute('position', new THREE.Float32BufferAttribute(beltPos, 3));
-      bGeo.setAttribute('uv', new THREE.Float32BufferAttribute(beltUv, 2));
-      bGeo.setIndex(beltIdx);
-      bGeo.computeVertexNormals();
-      const bMesh = new THREE.Mesh(bGeo, beltMat);
-      bMesh.castShadow = true;
-      bMesh.receiveShadow = true;
-      tGroup.add(bMesh);
-      geometries.push(bGeo);
-    }
-  }
-
-  if (tireMatrices.length > 0) {
-    const tGeo = new THREE.TorusGeometry(0.42, 0.17, 4, 7);
-    const tInst = new THREE.InstancedMesh(tGeo, tireMat, tireMatrices.length);
-    tInst.name = 'StackedBarrierTires';
-    tireMatrices.forEach((m, i) => tInst.setMatrixAt(i, m));
-    tInst.instanceMatrix.needsUpdate = true;
-    tInst.computeBoundingSphere();
-    tInst.castShadow = false;
-    tInst.receiveShadow = true;
-    tGroup.add(tInst);
-    geometries.push(tGeo);
-  }
-
-  return tGroup;
 }
 
 function createConcretePitWall(
@@ -812,7 +613,8 @@ function createBrakingBoards(
     const lat = spec.side * spec.lateralOffset;
     const x = s.position.x + s.right.x * lat;
     const z = s.position.z + s.right.z * lat;
-    const gy = getTerrainHeight(x, z, circuit);
+    const shoulderRefY = s.position.y + lat * Math.sin(s.bankAngle) - 0.085;
+    const gy = Math.max(getTerrainHeight(x, z, circuit), shoulderRefY);
 
     const stand = new THREE.Group();
     stand.position.set(x, gy, z);
@@ -896,7 +698,9 @@ function createMarshalPosts(
     const lat = spec.side * spec.lateralOffset;
     const x = s.position.x + s.right.x * lat;
     const z = s.position.z + s.right.z * lat;
-    const gy = getTerrainHeight(x, z, circuit);
+    const rawTerY = getTerrainHeight(x, z, circuit);
+    const shoulderRefY = s.position.y + lat * Math.sin(s.bankAngle) - 0.06;
+    const gy = Math.max(rawTerY, shoulderRefY);
 
     const post = new THREE.Group();
     post.name = spec.id;
@@ -911,6 +715,18 @@ function createMarshalPosts(
     plinth.castShadow = true;
     plinth.receiveShadow = true;
     post.add(plinth);
+
+    // Anchor raised hillside marshal posts with a solid concrete footing reaching deep into terrain
+    const dropToTer = (gy - 0.18) - (rawTerY - 0.85);
+    if (dropToTer > 0.1) {
+      const fGeo = new THREE.BoxGeometry(3.2, dropToTer, 2.6);
+      geometries.push(fGeo);
+      const footing = new THREE.Mesh(fGeo, concreteMat);
+      footing.position.y = -dropToTer * 0.5 + 0.05;
+      footing.castShadow = true;
+      footing.receiveShadow = true;
+      post.add(footing);
+    }
 
     // 4 steel support corner columns
     for (const [lx, lz] of [
@@ -990,9 +806,7 @@ export function buildStep2Safety(
 
   group.add(
     createKerbMeshes(circuit, layout, textures, geometries, materials),
-    createGravelTraps(circuit, layout, textures, geometries, materials),
     createGuardrailsAndFencing(circuit, layout, textures, geometries, materials),
-    createTireBarrierStacks(circuit, layout, textures, geometries, materials),
     createConcretePitWall(layout, textures, geometries, materials),
     createBrakingBoards(circuit, layout, textures, geometries, materials),
     createMarshalPosts(circuit, layout, geometries, materials)

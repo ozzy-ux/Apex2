@@ -17,6 +17,7 @@ export interface BridgePlacement {
   spanLength: number;
   rotationY: number;
   baseY: number;
+  deckClearanceY: number;
 }
 
 export interface ArchitectureLayout {
@@ -132,19 +133,24 @@ export function buildArchitectureLayout(circuit: CircuitData): ArchitectureLayou
     x: bs.position.x + bs.right.x * (bridgeSpan * 0.5),
     z: bs.position.z + bs.right.z * (bridgeSpan * 0.5),
   };
-  const bridgeBaseY = Math.min(
-    getTerrainHeight(pierL.x, pierL.z, circuit),
-    getTerrainHeight(pierR.x, pierR.z, circuit),
-    bs.position.y
-  );
+  const bridgeBaseY =
+    Math.min(
+      getTerrainHeight(pierL.x, pierL.z, circuit),
+      getTerrainHeight(pierR.x, pierR.z, circuit),
+      bs.position.y
+    ) - 0.6;
+  const highRoadEdgeY =
+    bs.position.y + Math.abs(Math.sin(bs.bankAngle)) * (bs.halfWidth + 0.5);
+  const deckClearanceY = highRoadEdgeY + 7.8;
 
   const footbridge: BridgePlacement = {
     sampleIndex: bridgeIdx,
     centerX: bs.position.x,
     centerZ: bs.position.z,
     spanLength: bridgeSpan,
-    rotationY: Math.atan2(bs.right.x, bs.right.z), // local +Z spans across road right vector? No: we align bridge length along local +X
+    rotationY: Math.atan2(bs.right.x, bs.right.z), // local +Z spans across road right vector
     baseY: bridgeBaseY,
+    deckClearanceY,
   };
 
   return {

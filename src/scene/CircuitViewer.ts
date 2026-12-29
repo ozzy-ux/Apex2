@@ -211,7 +211,7 @@ export class CircuitViewer {
     this.scene.environment = this.envRT.texture;
     pmremGenerator.dispose();
 
-    this.camera = new THREE.PerspectiveCamera(46, width / height, 0.3, 12000);
+    this.camera = new THREE.PerspectiveCamera(46, width / height, 1.0, 10000);
     const initialPreset = CAMERA_PRESETS[0];
     this.camera.position.set(...initialPreset.position);
 

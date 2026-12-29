@@ -7,17 +7,12 @@ const circuit = buildCircuitData();
 const layout = buildSafetyLayout(circuit);
 const n = circuit.samples.length;
 
-test('layout generates apex kerbs and gravel traps around the circuit', () => {
+test('layout generates apex kerbs with gravel traps removed', () => {
   assert.ok(layout.kerbs.length >= 6, `Expected >= 6 kerb spans, got ${layout.kerbs.length}`);
-  assert.ok(layout.gravelTraps.length >= 2, `Expected >= 2 gravel traps, got ${layout.gravelTraps.length}`);
+  assert.equal(layout.gravelTraps.length, 0);
 });
 
-test('no left-side barrier or gravel trap blocks the pit lane corridor', () => {
-  for (const gt of layout.gravelTraps) {
-    if (gt.side !== -1) continue;
-    const mid = (gt.startIndex + 5) % n;
-    assert.equal(isPitCorridorSideLeft(circuit.samples[mid]), false);
-  }
+test('no left-side barrier blocks the pit lane corridor', () => {
   for (const span of layout.barrierSpans) {
     if (span.side !== -1) continue;
     assert.equal(isPitCorridorSideLeft(circuit.samples[span.startIndex]), false);
@@ -25,24 +20,11 @@ test('no left-side barrier or gravel trap blocks the pit lane corridor', () => {
   }
 });
 
-test('barrier offsets curve outward cleanly behind gravel traps', () => {
-  const gt = layout.gravelTraps[0];
-  const midOffset = getBarrierOffsetAt(
-    (gt.startIndex + Math.floor(((gt.endIndex - gt.startIndex + n) % n) / 2)) % n,
-    gt.side,
-    n,
-    layout.gravelTraps
-  );
-  assert.ok(midOffset > gt.innerOffsetFromEdge + gt.depthMeters * 0.8, `Offset did not clear gravel trap: ${midOffset}`);
-});
-
-test('Turn 1 left hairpin places gravel trap on true outside (+1 right) side', () => {
-  const t1Trap = layout.gravelTraps.find((gt) => {
-    const mid = circuit.samples[(gt.startIndex + 10) % n].position;
-    return mid.x > 180 && mid.z > -40;
-  });
-  assert.ok(t1Trap, 'Expected a Turn 1 gravel trap');
-  assert.equal(t1Trap!.side, 1, 'Turn 1 turns left, so outside gravel trap must be side +1 (right)');
+test('barrier offsets stay tight along the 3.8m track shoulder', () => {
+  for (let i = 0; i < n; i += 25) {
+    assert.equal(getBarrierOffsetAt(i, 1, n, layout.gravelTraps), 3.8);
+    assert.equal(getBarrierOffsetAt(i, -1, n, layout.gravelTraps), 3.8);
+  }
 });
 
 test('braking boards and marshal posts sit cleanly outside asphalt width', () => {

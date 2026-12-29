@@ -71,7 +71,7 @@ function buildSponsorBoard(
 
   // Trackside free-standing portal-framed double-sided sponsor hoarding
   const legSpread = spec.width * 0.5 + 0.1;
-  const footGeo = new THREE.BoxGeometry(0.62, 0.34, 1.25);
+  const footGeo = new THREE.BoxGeometry(0.62, 1.6, 1.25);
   const postGeo = new THREE.BoxGeometry(0.16, spec.height + 0.58, 0.16);
   const braceGeo = new THREE.BoxGeometry(0.1, spec.height + 0.25, 0.1);
   const boardGeo = new THREE.BoxGeometry(spec.width, spec.height, 0.16);
@@ -80,7 +80,7 @@ function buildSponsorBoard(
 
   for (const sx of [-legSpread, legSpread]) {
     const foot = new THREE.Mesh(footGeo, mats.concrete);
-    foot.position.set(sx, 0.17, 0);
+    foot.position.set(sx, -0.46, 0);
     foot.receiveShadow = true;
     g.add(foot);
 
@@ -281,7 +281,7 @@ function buildBroadcastTower(
   g.rotation.y = spec.rotationY;
 
   const H = spec.height;
-  const footGeo = new THREE.BoxGeometry(0.9, 0.65, 0.9);
+  const footGeo = new THREE.BoxGeometry(0.9, 2.0, 0.9);
   const legGeo = new THREE.BoxGeometry(0.18, H, 0.18);
   const rungGeo = new THREE.BoxGeometry(2.6, 0.12, 0.12);
   const deckGeo = new THREE.BoxGeometry(3.6, 0.34, 3.6);
@@ -291,7 +291,7 @@ function buildBroadcastTower(
   const canopyGeo = new THREE.BoxGeometry(4.1, 0.16, 4.1);
   geometries.push(footGeo, legGeo, rungGeo, deckGeo, railGeo, postGeo, canopyPostGeo, canopyGeo);
 
-  // 4 steel lattice legs on concrete pads
+  // 4 steel lattice legs on deep concrete pads anchored into sloped hillsides
   const half = 1.25;
   for (const [lx, lz] of [
     [-half, -half],
@@ -300,7 +300,7 @@ function buildBroadcastTower(
     [half, half],
   ]) {
     const foot = new THREE.Mesh(footGeo, mats.concrete);
-    foot.position.set(lx, 0.25, lz);
+    foot.position.set(lx, -0.42, lz);
     foot.receiveShadow = true;
     g.add(foot);
 
