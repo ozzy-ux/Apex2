@@ -441,8 +441,14 @@ export function stepCarPhysics(
   const lateralG = clamp(yawRate * absSpeed * 0.0038, -0.08, 0.08);
   const targetRoll = groundRoll - lateralG;
 
-  const pitch = state.pitch + (targetPitch - state.pitch) * Math.min(1, dt * 10);
-  const roll = state.roll + (targetRoll - state.roll) * Math.min(1, dt * 10);
+  const tiltRate = offTrack ? 6.5 : 10;
+  const tiltAlpha = 1 - Math.exp(-tiltRate * dt);
+  const pitch = state.pitch + (targetPitch - state.pitch) * tiltAlpha;
+  const roll = state.roll + (targetRoll - state.roll) * tiltAlpha;
+  const yRate = ground.offRoadBlend > 0.01 || offTrack ? 8.5 : 20;
+  const yAlpha = 1 - Math.exp(-yRate * dt);
+  const maxYOffset = ground.offRoadBlend > 0.01 || offTrack ? 0.45 : 0.35;
+  const y = clamp(state.y + (ground.y - state.y) * yAlpha, ground.y - maxYOffset, ground.y + maxYOffset);
   const wheelSpin = state.wheelSpin + (speed / WHEEL_RADIUS) * dt;
 
   // Lap & checkpoint tracking (4 sectors)
@@ -470,7 +476,7 @@ export function stepCarPhysics(
 
   return {
     x,
-    y: ground.y,
+    y,
     z,
     heading,
     speed,

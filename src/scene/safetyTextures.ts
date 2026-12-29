@@ -107,27 +107,27 @@ export function createSafetyTextures(maxAnisotropy: number): SafetyTextureSet {
   const [gBmpC, gBmpCtx] = makeCanvas(gSize, gSize);
   const rngG = createRng(8271);
 
-  gColCtx.fillStyle = '#dec99b';
+  gColCtx.fillStyle = '#b49b72';
   gColCtx.fillRect(0, 0, gSize, gSize);
   gBmpCtx.fillStyle = '#808080';
   gBmpCtx.fillRect(0, 0, gSize, gSize);
 
-  // Gentle warm raked sand/gravel furrows (softer than high-contrast corrugated stripes)
+  // Gentle warm raked gravel furrows without blowing out to chalky white in bright sun
   for (let x = 0; x < gSize; x++) {
     const wave = Math.sin((x / gSize) * Math.PI * 2 * 10);
-    gColCtx.fillStyle = wave > 0 ? `rgba(255,248,226,${(wave * 0.14).toFixed(3)})` : `rgba(156,126,76,${(-wave * 0.16).toFixed(3)})`;
+    gColCtx.fillStyle = wave > 0 ? `rgba(222,202,166,${(wave * 0.12).toFixed(3)})` : `rgba(116,94,60,${(-wave * 0.18).toFixed(3)})`;
     gColCtx.fillRect(x, 0, 1, gSize);
     const bv = Math.round(128 + wave * 34);
     gBmpCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
     gBmpCtx.fillRect(x, 0, 1, gSize);
   }
-  // Soft painterly warm sandstone pebbles
+  // Natural earthy taupe-sandstone pebbles
   for (let i = 0; i < 4200; i++) {
     const px = rngG() * gSize;
     const py = rngG() * gSize;
     const rad = 1.2 + rngG() * 3.0;
-    const tone = 185 + Math.floor(rngG() * 58);
-    gColCtx.fillStyle = `rgb(${tone}, ${Math.round(tone * 0.89)}, ${Math.round(tone * 0.68)})`;
+    const tone = 138 + Math.floor(rngG() * 54);
+    gColCtx.fillStyle = `rgb(${tone}, ${Math.round(tone * 0.86)}, ${Math.round(tone * 0.65)})`;
     gColCtx.beginPath();
     gColCtx.arc(px, py, rad, 0, Math.PI * 2);
     gColCtx.fill();
