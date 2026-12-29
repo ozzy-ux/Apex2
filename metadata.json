@@ -1,0 +1,6 @@
+{
+  "name": "Apex Valley Circuit",
+  "description": "A semi-realistic procedural 3D race track environment built step by step with Three.js.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

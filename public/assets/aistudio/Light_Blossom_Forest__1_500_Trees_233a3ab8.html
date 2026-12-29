@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Light Blossom Forest, 1,500 Trees</title>
+<meta name="claude:search" content="A three.js demo of 1,500 stylized pink blossom trees using leaf cards, billboards and level of detail, with a live FPS and triangle counter. View one lightweight tree or the whole forest. The bright flat-colored look is inspired by the game The Witness.">
+<style>
+:root{color-scheme:light;--sky1:#4f9fe0;--sky2:#dcf3ee;--ink:#163848;--card:#fffc}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--sky1:#161d42;--sky2:#77598a;--ink:#f4eefc;--card:#1b1c3acc}}
+:root[data-theme="dark"]{color-scheme:dark;--sky1:#161d42;--sky2:#77598a;--ink:#f4eefc;--card:#1b1c3acc}
+html,body{margin:0;height:100%;overflow:hidden}
+body{background:linear-gradient(var(--sky1),var(--sky2));font:14px system-ui,sans-serif;color:var(--ink)}
+canvas{position:fixed;inset:0;touch-action:none}
+output,nav{position:fixed;z-index:1;background:var(--card);border-radius:12px}
+output{top:calc(10px + env(safe-area-inset-top,0px));left:10px;padding:10px 14px;white-space:pre;font-variant-numeric:tabular-nums}
+nav{bottom:calc(12px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);display:flex;gap:4px;padding:4px;white-space:nowrap}
+button{font:inherit;color:inherit;background:none;border:0;border-radius:9px;padding:10px 14px}
+button[aria-pressed="true"]{background:#e8619a;color:#fff}
+</style>
+</head>
+<body>
+<output>Loading</output>
+<nav><button value="1">1 light tree</button><button value="1500">1,500 trees</button></nav>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+const T = THREE;
+const renderer = new T.WebGLRenderer({antialias:true, alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+document.body.appendChild(renderer.domElement);
+const scene = new T.Scene(), studio = new T.Scene();
+[scene, studio].forEach(s => {
+  const sun = new T.DirectionalLight(0xfff0d2, .7);
+  sun.position.set(6, 11, 5);
+  s.add(sun, new T.HemisphereLight(0xd6ecff, 0x8d7b58, .72));
+});
+const camera = new T.PerspectiveCamera(40, 1, .5, 1200);
+const controls = new T.OrbitControls(camera, renderer.domElement);
+controls.screenSpacePanning = false;
+controls.maxPolarAngle = 1.5;
+controls.minDistance = 8;
+controls.maxDistance = 350;
+
+let seed = 11;
+const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+const range = (a, b) => a + rnd() * (b - a);
+const V = (x, y, z) => new T.Vector3(x, y, z);
+const dummy = new T.Object3D();
+const bark = new T.MeshLambertMaterial({color:0x80605a});
+
+const branches = [
+  [V(-.1,1.9,0), V(-1.1,2.8,.3), V(-2.2,3.5,.4)],
+  [V(-.1,2.4,0), V(.9,3.1,-.2), V(2.1,3.8,-.1)],
+  [V(.05,3.1,0), V(-.6,4,-.4), V(-1.2,4.7,-.7)],
+  [V(.05,3.1,0), V(.4,4.2,.2), V(.6,5.2,.3)],
+  [V(-.1,2.6,0), V(.2,3.3,1), V(.6,3.9,1.8)],
+  [V(0,2.8,0), V(-.2,3.5,-1), V(.3,4,-1.9)]
+];
+const limbs = [[V(0,-.1,0), V(.25,1.1,.05), V(-.18,2.2,0), V(.05,3.2,0)], ...branches];
+const clumps = branches.map(b => [b[2].clone().add(V(0,.2,0)), range(1, 1.2)]);
+clumps.push([V(0,4.7,.4), 1.25], [V(-1.4,4,.4), .9], [V(1.4,4.6,-.4), 1]);
+
+function geometry(attrs, index) {
+  const g = new T.BufferGeometry();
+  for (const [name, [data, size]] of Object.entries(attrs))
+    g.setAttribute(name, new T.Float32BufferAttribute(data, size));
+  if (index) g.setIndex(index);
+  return g;
+}
+
+function wood(S, N) {
+  const position = [], normal = [];
+  limbs.forEach((path, n) => {
+    const r0 = n ? .17 : .4, r1 = n ? .04 : .2;
+    const curve = new T.CatmullRomCurve3(path);
+    const tube = new T.TubeGeometry(curve, S, 1, N);
+    const p = tube.attributes.position, v = V(0,0,0);
+    for (let i = 0; i <= S; i++) {
+      const center = curve.getPointAt(i / S), r = r0 + (r1 - r0) * i / S;
+      for (let j = 0; j <= N; j++) {
+        const k = i * (N + 1) + j;
+        v.fromBufferAttribute(p, k).sub(center).multiplyScalar(r).add(center);
+        p.setXYZ(k, v.x, v.y, v.z);
+      }
+    }
+    const soup = tube.toNonIndexed().attributes;
+    for (const x of soup.position.array) position.push(x);
+    for (const x of soup.normal.array) normal.push(x);
+  });
+  return geometry({position:[position,3], normal:[normal,3]});
+}
+
+// Builds a crown from any flat shape: single petals, or cards
+function crown(shape, per, lo, hi, spread) {
+  const position = [], uv = [], out = [], tint = [], index = [];
+  const p0 = shape.attributes.position, u0 = shape.attributes.uv;
+  const deep = new T.Color(0xee6c9f), pale = new T.Color(0xffc4d9), c = new T.Color(), v = V(0,0,0);
+  clumps.forEach(([center, radius]) => {
+    for (let i = 0; i < per; i++) {
+      const d = V(range(-1,1), range(-1,1), range(-1,1)).normalize();
+      const p = d.clone().multiplyScalar(radius * spread * (.55 + .45 * Math.sqrt(rnd())));
+      p.y *= .72;
+      p.add(center);
+      dummy.position.copy(p);
+      dummy.lookAt(p.clone().add(d));
+      dummy.rotateZ(range(0, 6.28));
+      dummy.rotateX(range(-.6, .6));
+      dummy.scale.setScalar(range(lo, hi));
+      dummy.updateMatrix();
+      c.copy(deep).lerp(pale, T.MathUtils.clamp((p.y - 2.8) / 3 + range(-.2,.2), 0, 1));
+      const base = position.length / 3;
+      for (let j = 0; j < p0.count; j++) {
+        v.fromBufferAttribute(p0, j).applyMatrix4(dummy.matrix);
+        position.push(v.x, v.y, v.z);
+        uv.push(u0.getX(j), u0.getY(j));
+        out.push(d.x, d.y, d.z);
+        tint.push(c.r, c.g, c.b);
+      }
+      for (const j of shape.index.array) index.push(base + j);
+    }
+  });
+  return geometry({position:[position,3], uv:[uv,2], aOut:[out,3], aTint:[tint,3]}, index);
+}
+
+function paint(size, draw) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  draw(canvas.getContext('2d'));
+  return new T.CanvasTexture(canvas);
+}
+const white = paint(2, g => { g.fillStyle = '#fff'; g.fillRect(0,0,2,2); });
+const sprig = paint(256, g => {
+  for (let i = 0; i < 42; i++) {
+    const a = range(0, 6.28), r = 98 * Math.sqrt(rnd()), s = range(205, 255) | 0;
+    g.save();
+    g.translate(128 + Math.cos(a) * r, 128 + Math.sin(a) * r);
+    g.rotate(range(0, 6.28));
+    g.fillStyle = `rgb(${s},${s},${s})`;
+    g.beginPath();
+    g.moveTo(-27, 0);
+    g.quadraticCurveTo(0, -27, 27, 0);
+    g.quadraticCurveTo(0, 27, -27, 0);
+    g.fill();
+    g.restore();
+  }
+});
+
+const time = {value:0};
+const leafMat = map => new T.ShaderMaterial({
+  side: T.DoubleSide,
+  uniforms: {time, map:{value:map}},
+  vertexShader: `
+    attribute vec3 aOut; attribute vec3 aTint;
+    uniform float time; varying vec3 vColor; varying vec2 vUv;
+    void main(){
+      vUv = uv;
+      vec4 p = instanceMatrix * vec4(position, 1.);
+      p.x += sin(time * 1.4 + position.x * 1.7 + position.z * 2.3 + instanceMatrix[3].x) * .03;
+      float lit = dot(normalize(mat3(instanceMatrix) * aOut), normalize(vec3(.5,.8,.4))) * .5 + .5;
+      vColor = mix(aTint * vec3(.7,.5,.76), aTint * 1.08, smoothstep(.1,.9,lit));
+      gl_Position = projectionMatrix * modelViewMatrix * p;
+    }`,
+  fragmentShader: `
+    uniform sampler2D map; varying vec3 vColor; varying vec2 vUv;
+    void main(){
+      vec4 t = texture2D(map, vUv);
+      if (t.a < .5) discard;
+      gl_FragColor = vec4(vColor * t.rgb, 1.);
+    }`
+});
+
+function inst(geo, mat, max, parent = scene) {
+  const m = new T.InstancedMesh(geo, mat, max);
+  m.frustumCulled = false;
+  parent.add(m);
+  return m;
+}
+const lightWood = wood(4, 4), cards = crown(new T.PlaneGeometry(1,1), 9, 1.2, 1.6, .75), cardMat = leafMat(sprig);
+
+// Take one picture of the light tree to use as the billboard
+const target = new T.WebGLRenderTarget(512, 512, {minFilter:T.LinearMipmapLinearFilter, generateMipmaps:true});
+[[lightWood, bark], [cards, cardMat]].forEach(([g, m]) => inst(g, m, 1, studio).setMatrixAt(0, new T.Matrix4()));
+const shot = new T.OrthographicCamera(-3.6, 3.6, 3.6, -3.6, .1, 40);
+shot.position.set(0, 8, 14);
+shot.lookAt(0, 3, 0);
+renderer.setClearColor(0xf08ab4, 0);
+renderer.setRenderTarget(target);
+renderer.render(studio, shot);
+renderer.setRenderTarget(null);
+renderer.setClearColor(0x000000, 0);
+
+const billboardMat = new T.ShaderMaterial({
+  uniforms: {map:{value:target.texture}},
+  vertexShader: `
+    varying vec2 vUv;
+    void main(){
+      vUv = uv;
+      if (fract(instanceMatrix[3].x) > .5) vUv.x = 1. - uv.x;
+      float s = length(instanceMatrix[0].xyz);
+      vec4 p = modelViewMatrix * vec4(instanceMatrix[3].xyz + vec3(0., 3. * s, 0.), 1.);
+      p.xy += position.xy * s;
+      gl_Position = projectionMatrix * p;
+    }`,
+  fragmentShader: `
+    uniform sampler2D map; varying vec2 vUv;
+    void main(){
+      vec4 c = texture2D(map, vUv);
+      if (c.a < .4) discard;
+      gl_FragColor = vec4(c.rgb, 1.);
+    }`
+});
+
+const full = [inst(wood(20, 8), bark, 8), inst(crown(new T.ShapeGeometry((() => {
+  const s = new T.Shape();
+  s.moveTo(0, -.5);
+  s.quadraticCurveTo(.55, 0, 0, .5);
+  s.quadraticCurveTo(-.55, 0, 0, -.5);
+  return s;
+})(), 3), 620, .17, .3, 1), leafMat(white), 8)];
+const light = [inst(lightWood, bark, 200), inst(cards, cardMat, 200)];
+const far = inst(new T.PlaneGeometry(7.2, 7.2), billboardMat, 1500);
+
+// Soft painted circles stand in for real shadows
+const blob = paint(64, g => {
+  const fill = g.createRadialGradient(32,32,2, 32,32,32);
+  fill.addColorStop(0, 'rgba(45,55,20,.5)');
+  fill.addColorStop(1, 'rgba(45,55,20,0)');
+  g.fillStyle = fill;
+  g.fillRect(0,0,64,64);
+});
+const disc = new T.PlaneGeometry(6, 6).rotateX(-Math.PI / 2).translate(0, .03, 0);
+const shadows = inst(disc, new T.MeshBasicMaterial({map:blob, transparent:true, depthWrite:false}), 1500);
+
+const trees = Array.from({length:1500}, (_, i) => {
+  const a = i * 2.39996, r = 3.6 * Math.sqrt(i), s = i ? range(.75, 1.15) : 1;
+  dummy.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+  dummy.rotation.set(0, i ? range(0, 6.28) : 0, 0);
+  dummy.scale.setScalar(s);
+  dummy.updateMatrix();
+  shadows.setMatrixAt(i, dummy.matrix);
+  return {pos:dummy.position.clone(), matrix:dummy.matrix.clone(), s, d:0};
+});
+
+const ground = new T.Mesh(new T.CylinderGeometry(1, .98, 1.4, 64),
+  new T.MeshLambertMaterial({color:0xa9c94a}));
+ground.position.y = -.7;
+scene.add(ground);
+
+let count = 1500;
+const frustum = new T.Frustum(), matrix = new T.Matrix4(), sphere = new T.Sphere(V(0,0,0), 5);
+// Skip off-screen trees, then pick a detail level by distance
+function assign() {
+  camera.updateMatrixWorld();
+  frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  const list = trees.slice(0, count).filter(t => {
+    sphere.center.copy(t.pos).y = 3 * t.s;
+    t.d = sphere.center.distanceTo(camera.position);
+    return frustum.intersectsSphere(sphere);
+  }).sort((a, b) => a.d - b.d);
+  let a = 0, b = 0, f = 0;
+  for (const t of list) {
+    if (count > 1 && a < 8 && t.d < 28) { full.forEach(m => m.setMatrixAt(a, t.matrix)); a++; }
+    else if (b < 200 && (t.d < 90 || count === 1)) { light.forEach(m => m.setMatrixAt(b, t.matrix)); b++; }
+    else far.setMatrixAt(f++, t.matrix);
+  }
+  [[full[0], a], [full[1], a], [light[0], b], [light[1], b], [far, f]].forEach(([m, n]) => {
+    m.count = n;
+    m.instanceMatrix.needsUpdate = true;
+  });
+}
+
+const buttons = [...document.querySelectorAll('button')];
+function show(n) {
+  count = shadows.count = n;
+  const radius = n > 1 ? 145 : 5;
+  ground.scale.set(radius, 1, radius);
+  controls.target.set(0, 3, 0);
+  camera.position.set(0, .32, 1).setLength(n > 1 ? 42 : innerWidth < innerHeight ? 22 : 15).add(controls.target);
+  controls.update();
+  assign();
+  buttons.forEach(b => b.setAttribute('aria-pressed', +b.value === n));
+}
+buttons.forEach(b => b.onclick = () => show(+b.value));
+controls.addEventListener('change', assign);
+function resize() {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  assign();
+}
+addEventListener('resize', resize);
+resize();
+show(1500);
+
+const stats = document.querySelector('output');
+let frames = 0, last = performance.now();
+renderer.setAnimationLoop(() => {
+  const now = performance.now();
+  time.value = now / 1000;
+  renderer.render(scene, camera);
+  frames++;
+  if (now - last >= 500) {
+    const info = renderer.info.render;
+    stats.textContent = `${Math.round(frames * 1000 / (now - last))} FPS\n${info.triangles.toLocaleString('en-US')} triangles\n${info.calls} draw calls`;
+    frames = 0;
+    last = now;
+  }
+});
+</script>
+</body>
+</html>
