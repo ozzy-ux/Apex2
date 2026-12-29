@@ -805,11 +805,11 @@ function createWitnessLightTrunkTree(): {
  */
 function createWitnessBushGeometry(): THREE.BufferGeometry {
   const lobes: LobeSpec[] = [
-    { x: 0.0, y: 0.36, z: 0.0, rx: 0.56, ry: 0.42, rz: 0.52, detail: 2, bumpAmp: 0.16 },
-    { x: 0.38, y: 0.25, z: 0.18, rx: 0.38, ry: 0.30, rz: 0.36, detail: 1, bumpAmp: 0.16 },
-    { x: -0.36, y: 0.24, z: 0.22, rx: 0.36, ry: 0.28, rz: 0.36, detail: 1, bumpAmp: 0.16 },
-    { x: 0.14, y: 0.24, z: -0.38, rx: 0.36, ry: 0.28, rz: 0.34, detail: 1, bumpAmp: 0.16 },
-    { x: -0.26, y: 0.28, z: -0.28, rx: 0.34, ry: 0.30, rz: 0.34, detail: 1, bumpAmp: 0.16 },
+    { x: 0.0, y: 0.36, z: 0.0, rx: 0.56, ry: 0.42, rz: 0.52, detail: 1, bumpAmp: 0.16 },
+    { x: 0.38, y: 0.25, z: 0.18, rx: 0.38, ry: 0.30, rz: 0.36, detail: 0, bumpAmp: 0.16 },
+    { x: -0.36, y: 0.24, z: 0.22, rx: 0.36, ry: 0.28, rz: 0.36, detail: 0, bumpAmp: 0.16 },
+    { x: 0.14, y: 0.24, z: -0.38, rx: 0.36, ry: 0.28, rz: 0.34, detail: 0, bumpAmp: 0.16 },
+    { x: -0.26, y: 0.28, z: -0.28, rx: 0.34, ry: 0.30, rz: 0.34, detail: 0, bumpAmp: 0.16 },
   ];
   return buildWitnessVolumetricCanopy(lobes, {
     centerY: 0.32,
@@ -824,33 +824,6 @@ function createWitnessBushGeometry(): THREE.BufferGeometry {
   });
 }
 
-function makeDoubleSidedSameNormalWithColor(geo: THREE.BufferGeometry): THREE.BufferGeometry {
-  const front = geo.clone();
-  const back = geo.clone();
-  const pos = back.attributes.position as THREE.BufferAttribute;
-  const nrm = back.attributes.normal as THREE.BufferAttribute;
-  const uv = back.attributes.uv as THREE.BufferAttribute;
-  const col = back.attributes.color as THREE.BufferAttribute;
-  for (let i = 0; i < pos.count; i += 3) {
-    for (const attr of [pos, nrm, col]) {
-      const x1 = attr.getX(i + 1);
-      const y1 = attr.getY(i + 1);
-      const z1 = attr.getZ(i + 1);
-      attr.setXYZ(i + 1, attr.getX(i + 2), attr.getY(i + 2), attr.getZ(i + 2));
-      attr.setXYZ(i + 2, x1, y1, z1);
-    }
-    const u1 = uv.getX(i + 1);
-    const v1 = uv.getY(i + 1);
-    uv.setXY(i + 1, uv.getX(i + 2), uv.getY(i + 2));
-    uv.setXY(i + 2, u1, v1);
-  }
-  const merged = mergeGeometries([front, back], false);
-  front.dispose();
-  back.dispose();
-  geo.dispose();
-  if (!merged) throw new Error('Failed to build double-sided tuft geometry');
-  return merged;
-}
 
 /**
  * Clean sculpted meadow grass tuft from fanned curved tapered blades.
@@ -905,7 +878,7 @@ function createWitnessGrassTuftGeometry(): THREE.BufferGeometry {
   const merged = mergeGeometries(blades, false);
   blades.forEach((b) => b.dispose());
   if (!merged) throw new Error('Failed to merge Witness grass tuft geometry');
-  return makeDoubleSidedSameNormalWithColor(merged);
+  return merged;
 }
 
 /**
@@ -913,7 +886,7 @@ function createWitnessGrassTuftGeometry(): THREE.BufferGeometry {
  * silhouettes and mossy-base to sunlit-cream vertex color shading.
  */
 function createWitnessBoulderGeometry(variant: 'loaf' | 'slab'): THREE.BufferGeometry {
-  const ico = new THREE.IcosahedronGeometry(1.0, 2);
+  const ico = new THREE.IcosahedronGeometry(1.0, 1);
   const pos = ico.attributes.position as THREE.BufferAttribute;
   const col = new Float32Array(pos.count * 3);
   const seed = variant === 'loaf' ? 0.0 : 2.1;
@@ -1104,7 +1077,7 @@ export function buildStep5Foliage(
   const witnessTuftMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     vertexColors: true,
-    side: THREE.FrontSide,
+    side: THREE.DoubleSide,
     roughness: 0.93,
     metalness: 0.0,
     envMapIntensity: 0.14,
@@ -1196,15 +1169,16 @@ export function buildStep5Foliage(
     addTreeInstances(group, 'WitnessPlume_Near', plumeNear, plume.trunk, plume.canopyNear, witnessDarkBarkMat, witnessLeafMat, true);
   }
 
-  // Trackside Shrubs — sculpted multi-dome pillows anchored cleanly in grass
+  // Trackside Shrubs — sculpted multi-dome pillows anchored cleanly in grass (halved for perf)
   const bushGeo = createWitnessBushGeometry();
   geometries.push(bushGeo);
-  const bushes = new THREE.InstancedMesh(bushGeo, witnessLeafMat, layout.bushes.length);
+  const renderedBushes = layout.bushes.filter((_, i) => i % 2 === 0);
+  const bushes = new THREE.InstancedMesh(bushGeo, witnessLeafMat, renderedBushes.length);
   bushes.name = 'Trackside_Bushes';
   bushes.castShadow = false;
   bushes.receiveShadow = true;
-  layout.bushes.forEach((b, i) => {
-    const biome = pickWitnessBiomeColor(b.x, b.z, i + 2500).biome;
+  renderedBushes.forEach((b, i) => {
+    const biome = pickWitnessBiomeColor(b.x, b.z, i * 2 + 2500).biome;
     const palette = biome === 'autumn' ? BUSH_AUTUMN_PALETTE : BUSH_GREEN_PALETTE;
     _dummy.position.set(b.x, b.y - 0.08, b.z);
     _dummy.rotation.set(0, b.rotationY, 0);

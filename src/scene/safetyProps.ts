@@ -639,13 +639,13 @@ function createTireBarrierStacks(
   }
 
   if (tireMatrices.length > 0) {
-    const tGeo = new THREE.TorusGeometry(0.42, 0.17, 5, 10);
+    const tGeo = new THREE.TorusGeometry(0.42, 0.17, 4, 7);
     const tInst = new THREE.InstancedMesh(tGeo, tireMat, tireMatrices.length);
     tInst.name = 'StackedBarrierTires';
     tireMatrices.forEach((m, i) => tInst.setMatrixAt(i, m));
     tInst.instanceMatrix.needsUpdate = true;
     tInst.computeBoundingSphere();
-    tInst.castShadow = true;
+    tInst.castShadow = false;
     tInst.receiveShadow = true;
     tGroup.add(tInst);
     geometries.push(tGeo);

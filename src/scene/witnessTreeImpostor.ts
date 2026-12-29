@@ -278,7 +278,7 @@ function buildSignatureTreeGeometries() {
   petalShape.quadraticCurveTo(-0.55, 0, 0, -0.5);
 
   const fullWoodGeo = buildWood(14, 7);
-  const fullLeafGeo = buildCrown(new THREE.ShapeGeometry(petalShape, 3), 520, 0.17, 0.3, 1.0);
+  const fullLeafGeo = buildCrown(new THREE.ShapeGeometry(petalShape, 2), 360, 0.19, 0.32, 1.0);
   const lightWoodGeo = buildWood(4, 4);
   const lightCardGeo = buildCrown(new THREE.PlaneGeometry(1, 1), 9, 1.2, 1.6, 0.75);
 

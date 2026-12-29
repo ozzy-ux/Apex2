@@ -43,10 +43,10 @@ export interface LodConfig {
 export const TRACK_LOD_DEFAULTS: LodConfig = {
   fullMaxDist: 68,
   fullFadeWidth: 12,
-  fullCap: 16,
+  fullCap: 8,
   lightMaxDist: 215,
   lightFadeWidth: 28,
-  lightCap: 240,
+  lightCap: 200,
   hysteresis: 6,
   ditherFade: true,
 };
