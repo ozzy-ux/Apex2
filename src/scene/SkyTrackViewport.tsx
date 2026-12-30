@@ -1146,23 +1146,30 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
           break;
         }
         case 'bolt': {
-          // Blur-style: fires straight ahead in true 3D world space (no lane-curving or homing)
+          // Blur-style: travels dead straight horizontally (zero lane-curving or homing)
+          // while hugging road elevation smoothly over hills, valleys, and crests
           const bf = sampleTrackAt(originT);
           const headingOff = isPlayer ? driveState.headingOffset : 0;
           const cosH = Math.cos(headingOff);
           const sinH = Math.sin(headingOff);
-          const dir = new THREE.Vector3(
+          const launchDir = new THREE.Vector3(
             bf.tangent.x * cosH + bf.binormal.x * sinH,
             bf.tangent.y * cosH + bf.binormal.y * sinH,
             bf.tangent.z * cosH + bf.binormal.z * sinH
           ).normalize();
+          const hLen = Math.hypot(launchDir.x, launchDir.z);
+          const horizDir =
+            hLen > 1e-4
+              ? new THREE.Vector3(launchDir.x / hLen, 0, launchDir.z / hLen)
+              : new THREE.Vector3(bf.tangent.x, 0, bf.tangent.z).normalize();
           const bLift = getTrackSurfaceOffsetAt(originT, originLat) + 1.15;
           const pos = new THREE.Vector3(
             bf.position.x + bf.binormal.x * originLat + bf.normal.x * bLift,
             bf.position.y + bf.binormal.y * originLat + bf.normal.y * bLift,
             bf.position.z + bf.binormal.z * originLat + bf.normal.z * bLift
-          ).addScaledVector(dir, 3.4);
+          ).addScaledVector(launchDir, 3.4);
           const boltSpeed = Math.max(118, originSpeed + 60);
+          const vel = new THREE.Vector3(horizDir.x * boltSpeed, launchDir.y * boltSpeed, horizDir.z * boltSpeed);
           spawnProjectile(
             {
               kind: 'bolt',
@@ -1176,7 +1183,7 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
               maxLife: 2.2,
               radiusMeters: 2.4,
             },
-            { pos, vel: dir.clone().multiplyScalar(boltSpeed), dir }
+            { pos, vel, dir: launchDir }
           );
           spawnItemEffect(ownerId, 'bolt', 0.24);
           break;
@@ -2328,7 +2335,67 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
 
           const isWorldBolt = Boolean(lp.worldPos && lp.worldVel && lp.worldDir);
           if (isWorldBolt) {
-            lp.worldPos!.addScaledVector(lp.worldVel!, dt);
+            const wPos = lp.worldPos!;
+            const wVel = lp.worldVel!;
+            const wDir = lp.worldDir!;
+            const prevY = wPos.y;
+            const stepX = wVel.x * dt;
+            const stepZ = wVel.z * dt;
+            // Dead straight horizontal travel (zero homing or corner-curving)
+            wPos.x += stepX;
+            wPos.z += stepZ;
+
+            // Project locally onto the active road segment so Bolt hugs hills, crests & banking
+            let curT = p.t;
+            let frame = sampleTrackAt(curT);
+            let along = 0;
+            for (let iter = 0; iter < 2; iter++) {
+              const htx = frame.tangent.x;
+              const htz = frame.tangent.z;
+              const hLen = Math.hypot(htx, htz);
+              if (hLen < 1e-4) break;
+              const dx = wPos.x - frame.position.x;
+              const dz = wPos.z - frame.position.z;
+              along = (dx * htx + dz * htz) / hLen;
+              if (Math.abs(along) > 45) break;
+              curT = ((curT + along / totalLen) % 1 + 1) % 1;
+              frame = sampleTrackAt(curT);
+            }
+
+            let huggedRoad = false;
+            if (Math.abs(along) <= 45 && !isInTrackGap(curT)) {
+              const dx = wPos.x - frame.position.x;
+              const dz = wPos.z - frame.position.z;
+              const hbx = frame.binormal.x;
+              const hbz = frame.binormal.z;
+              const hbLen = Math.hypot(hbx, hbz) || 1;
+              const lat = (dx * hbx + dz * hbz) / hbLen;
+              const halfW = frame.width * 0.5;
+              if (Math.abs(lat) <= halfW + 1.2) {
+                const clampedLat = Math.max(-halfW, Math.min(halfW, lat));
+                const surfOff = getTrackSurfaceOffsetAt(curT, clampedLat);
+                const roadY = frame.position.y + frame.binormal.y * clampedLat + frame.normal.y * surfOff;
+                // Guard against snapping between stacked overpass / corkscrew decks
+                if (Math.abs(roadY - prevY) < 18) {
+                  const targetY = roadY + 1.15 * Math.max(0.75, frame.normal.y);
+                  const followY = targetY >= prevY
+                    ? targetY // Never clip under a rising hill
+                    : prevY + (targetY - prevY) * Math.min(1, dt * 16);
+                  wPos.y = Math.max(roadY + 0.85, followY);
+                  const stepY = wPos.y - prevY;
+                  wVel.y = Math.max(-48, Math.min(48, stepY / Math.max(1e-4, dt)));
+                  wDir.set(stepX, stepY, stepZ).normalize();
+                  p.t = curT;
+                  p.lateral = lat;
+                  huggedRoad = true;
+                }
+              }
+            }
+            if (!huggedRoad) {
+              // Off the road edge or over a chasm gap: keep flying straight in open air
+              wPos.y += wVel.y * dt;
+              wDir.copy(wVel).normalize();
+            }
           } else {
             p.t = ((p.t + (p.speed * dt) / totalLen) % 1 + 1) % 1;
             const projMaxLat = Math.max(2.5, sampleTrackAt(p.t).width * 0.5 - 1.6);
