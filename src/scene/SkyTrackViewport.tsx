@@ -2599,6 +2599,18 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
           const curRadius = Math.max(1.2, frac * w.radiusMeters);
           const prevRadius = Math.max(0.5, prevFrac * w.radiusMeters);
 
+          // Keep the expanding Barge ring centered on its owner car so it hits rivals beside & ahead of you
+          if (w.ownerId === 'player') {
+            w.t = driveState.t;
+            w.lateral = driveState.lateral;
+          } else {
+            const ownerEnt = aiEntities.find((e) => e.state.id === w.ownerId);
+            if (ownerEnt) {
+              w.t = ownerEnt.state.t;
+              w.lateral = ownerEnt.state.lateral;
+            }
+          }
+
           // Push & damage rivals caught by wave front (at most once per target)
           const waveSurfaceY = getTrackSurfaceOffsetAt(w.t, w.lateral);
           if (w.ownerId !== 'player' && !lw.hitIds.has('player') && fallTimer === 0 && respawnDropTimer <= 0) {
