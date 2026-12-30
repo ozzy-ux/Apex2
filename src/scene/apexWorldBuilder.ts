@@ -246,7 +246,7 @@ export function buildApexWorld(
   const setMood = (mood: LightingMood) => {
     lighting.applyMood(mood);
     syncTreeLighting();
-    const glowStrength = mood === 'dusk' ? 1.0 : mood === 'golden' ? 0.35 : 0.0;
+    const glowStrength = mood === 'dusk' ? 1.0 : 0.0;
     step3.setDuskGlow(glowStrength);
     step4.setDuskGlow(glowStrength);
     renderer.shadowMap.needsUpdate = true;

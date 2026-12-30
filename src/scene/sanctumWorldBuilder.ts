@@ -396,20 +396,20 @@ function createMistTexture(): THREE.CanvasTexture {
 
 function buildTikiGuardianStatue(scale: number, disposables: Array<{ dispose: () => void }>): THREE.Group {
   const g = new THREE.Group();
-  const matTeal = new THREE.MeshStandardMaterial({ color: 0x26b6c8, roughness: 0.58, flatShading: true });
-  const matCoral = new THREE.MeshStandardMaterial({ color: 0xe6534b, roughness: 0.62, flatShading: true });
-  const matGold = new THREE.MeshStandardMaterial({ color: 0xf4c145, roughness: 0.34, metalness: 0.4, flatShading: true });
-  const matStone = new THREE.MeshStandardMaterial({ color: 0xd9b88c, roughness: 0.85, flatShading: true });
-  const matLime = new THREE.MeshStandardMaterial({ color: 0x89d143, roughness: 0.62, flatShading: true });
-  const matTeeth = new THREE.MeshStandardMaterial({ color: 0xfff8e7, roughness: 0.4, flatShading: true });
+  const matTeal = new THREE.MeshStandardMaterial({ color: 0x26b6c8, roughness: 0.58, flatShading: false });
+  const matCoral = new THREE.MeshStandardMaterial({ color: 0xe6534b, roughness: 0.62, flatShading: false });
+  const matGold = new THREE.MeshStandardMaterial({ color: 0xf4c145, roughness: 0.34, metalness: 0.4, flatShading: false });
+  const matStone = new THREE.MeshStandardMaterial({ color: 0xd9b88c, roughness: 0.85, flatShading: false });
+  const matLime = new THREE.MeshStandardMaterial({ color: 0x89d143, roughness: 0.62, flatShading: false });
+  const matTeeth = new THREE.MeshStandardMaterial({ color: 0xfff8e7, roughness: 0.4, flatShading: false });
   const matEye = new THREE.MeshStandardMaterial({
     color: 0xfff2a6,
     emissive: 0xffd04d,
     emissiveIntensity: 0.85,
     roughness: 0.25,
-    flatShading: true,
+    flatShading: false,
   });
-  const matWood = new THREE.MeshStandardMaterial({ color: 0x6b3e26, roughness: 0.84, flatShading: true });
+  const matWood = new THREE.MeshStandardMaterial({ color: 0x6b3e26, roughness: 0.84, flatShading: false });
   disposables.push(matTeal, matCoral, matGold, matStone, matLime, matTeeth, matEye, matWood);
 
   const addBox = (w: number, h: number, d: number, x: number, y: number, z: number, mat: THREE.Material, rz = 0) => {
@@ -496,9 +496,9 @@ function buildTerracedGuardianIslet(
 ): THREE.Group {
   const rand = createSeededRandom(seed);
   const g = new THREE.Group();
-  const rockMat = new THREE.MeshStandardMaterial({ color: 0x877768, roughness: 0.94, flatShading: true });
-  const grassMat = new THREE.MeshStandardMaterial({ color: 0x5ca44b, roughness: 0.9, flatShading: true });
-  const coralBandMat = new THREE.MeshStandardMaterial({ color: 0xd96e54, roughness: 0.78, flatShading: true });
+  const rockMat = new THREE.MeshStandardMaterial({ color: 0x877768, roughness: 0.94, flatShading: false });
+  const grassMat = new THREE.MeshStandardMaterial({ color: 0x5ca44b, roughness: 0.9, flatShading: false });
+  const coralBandMat = new THREE.MeshStandardMaterial({ color: 0xd96e54, roughness: 0.78, flatShading: false });
 
   const baseGeo = new THREE.DodecahedronGeometry(radius, 1);
   const bPos = baseGeo.attributes.position as THREE.BufferAttribute;
@@ -1127,7 +1127,7 @@ export function buildSanctumWorld(isMobile = false, maxAnisotropy = 4): SanctumW
     roughnessMap: grain.roughMap,
     roughness: 0.94,
     metalness: 0.0,
-    flatShading: true,
+    flatShading: false,
   });
   const terrMesh = new THREE.Mesh(terrGeo, terrMat);
   terrMesh.receiveShadow = true;
@@ -1225,8 +1225,8 @@ export function buildSanctumWorld(isMobile = false, maxAnisotropy = 4): SanctumW
   });
   const foamRings: THREE.Mesh[] = [];
 
-  const rockMatDark = new THREE.MeshStandardMaterial({ color: 0x6f6764, roughness: 0.96, flatShading: true });
-  const rockMatMoss = new THREE.MeshStandardMaterial({ color: 0x5ca44b, roughness: 0.9, flatShading: true });
+  const rockMatDark = new THREE.MeshStandardMaterial({ color: 0x6f6764, roughness: 0.96, flatShading: false });
+  const rockMatMoss = new THREE.MeshStandardMaterial({ color: 0x5ca44b, roughness: 0.9, flatShading: false });
   const boulderGeo = new THREE.DodecahedronGeometry(1, 0);
 
   const wfSpecs = [
@@ -1464,11 +1464,11 @@ export function buildSanctumWorld(isMobile = false, maxAnisotropy = 4): SanctumW
     roughness: 0.86,
     metalness: 0.02,
   });
-  const archStoneMat = new THREE.MeshStandardMaterial({ color: 0xd9b68a, roughness: 0.86, flatShading: true });
-  const archTealMat = new THREE.MeshStandardMaterial({ color: 0x26b5ce, roughness: 0.62, flatShading: true });
-  const archCoralMat = new THREE.MeshStandardMaterial({ color: 0xef5f4a, roughness: 0.66, flatShading: true });
-  const archGoldMat = new THREE.MeshStandardMaterial({ color: 0xf4c145, roughness: 0.36, metalness: 0.38, flatShading: true });
-  const archMossMat = new THREE.MeshStandardMaterial({ color: 0x72b94c, roughness: 0.88, flatShading: true });
+  const archStoneMat = new THREE.MeshStandardMaterial({ color: 0xd9b68a, roughness: 0.86, flatShading: false });
+  const archTealMat = new THREE.MeshStandardMaterial({ color: 0x26b5ce, roughness: 0.62, flatShading: false });
+  const archCoralMat = new THREE.MeshStandardMaterial({ color: 0xef5f4a, roughness: 0.66, flatShading: false });
+  const archGoldMat = new THREE.MeshStandardMaterial({ color: 0xf4c145, roughness: 0.36, metalness: 0.38, flatShading: false });
+  const archMossMat = new THREE.MeshStandardMaterial({ color: 0x72b94c, roughness: 0.88, flatShading: false });
   const flameHaloTex = createFlameHaloTexture();
   const flameHaloMat = new THREE.SpriteMaterial({
     map: flameHaloTex,
@@ -1549,7 +1549,7 @@ export function buildSanctumWorld(isMobile = false, maxAnisotropy = 4): SanctumW
   const rightSignTex = createTurnSignTexture('right');
   const leftSignMat = new THREE.MeshStandardMaterial({ map: leftSignTex, roughness: 0.55 });
   const rightSignMat = new THREE.MeshStandardMaterial({ map: rightSignTex, roughness: 0.55 });
-  const signBackMat = new THREE.MeshStandardMaterial({ color: 0x5c3c29, roughness: 0.85, flatShading: true });
+  const signBackMat = new THREE.MeshStandardMaterial({ color: 0x5c3c29, roughness: 0.85, flatShading: false });
   const signGeo = new THREE.BoxGeometry(4.8, 3.6, 0.55);
   const signPostGeo = new THREE.BoxGeometry(0.65, 3.8, 0.65);
 
@@ -1618,9 +1618,9 @@ export function buildSanctumWorld(isMobile = false, maxAnisotropy = 4): SanctumW
   // --- 10. Giant Floating Lily Pads & Blooming Lotus Flowers on the lagoon ---
   const padGeo = new THREE.CircleGeometry(1, 10, 0.25, Math.PI * 1.86);
   padGeo.rotateX(-Math.PI * 0.5);
-  const padMat = new THREE.MeshStandardMaterial({ color: 0x4ca94c, roughness: 0.76, flatShading: true });
+  const padMat = new THREE.MeshStandardMaterial({ color: 0x4ca94c, roughness: 0.76, flatShading: false });
   const lotusGeo = new THREE.DodecahedronGeometry(1, 0);
-  const lotusMat = new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.5, flatShading: true });
+  const lotusMat = new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.5, flatShading: false });
 
   const padSpots: Array<{ x: number; z: number; s: number; rot: number; hasLotus: boolean }> = [];
   for (let i = 0; i < (isMobile ? 24 : 42); i++) {
@@ -1697,12 +1697,12 @@ export function buildSanctumWorld(isMobile = false, maxAnisotropy = 4): SanctumW
   const ruinGrassMat = new THREE.MeshStandardMaterial({
     color: 0x7ec943,
     roughness: 0.84,
-    flatShading: true,
+    flatShading: false,
   });
   const ruinTrimMat = new THREE.MeshStandardMaterial({
     color: 0x26b5ce,
     roughness: 0.66,
-    flatShading: true,
+    flatShading: false,
   });
   const ruinBodyGeo = new THREE.BoxGeometry(2.6, 5.4, 15.5);
   const ruinBaseGeo = new THREE.BoxGeometry(3.2, 1.0, 16.0);
@@ -1857,7 +1857,7 @@ export function buildSanctumWorld(isMobile = false, maxAnisotropy = 4): SanctumW
   const birdMat = new THREE.MeshStandardMaterial({
     color: 0xfffaf0,
     roughness: 0.5,
-    flatShading: true,
+    flatShading: false,
   });
   const birdCount = isMobile ? 8 : 13;
   const birds: Array<{

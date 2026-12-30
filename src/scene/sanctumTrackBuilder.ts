@@ -573,7 +573,7 @@ export function buildSanctumTrack(maxAnisotropy: number, isMobile = false): Sanc
     color: 0x6ab44a,
     roughness: 0.86,
     metalness: 0.0,
-    flatShading: true,
+    flatShading: false,
   });
 
   const wallMatrices: THREE.Matrix4[] = [];
@@ -715,7 +715,7 @@ export function buildSanctumTrack(maxAnisotropy: number, isMobile = false): Sanc
     color: 0xc9a882,
     roughness: 0.9,
     metalness: 0.02,
-    flatShading: true,
+    flatShading: false,
     side: THREE.DoubleSide,
   });
   if (canalIdx.length > 0) {
@@ -742,7 +742,7 @@ export function buildSanctumTrack(maxAnisotropy: number, isMobile = false): Sanc
   // Carved stone buttress corbels & mossy coping finials along outer aqueduct edge
   if (buttressFrames.length > 0) {
     const buttressGeo = new THREE.BoxGeometry(1.15, 2.2, 1.35);
-    const buttressMat = new THREE.MeshStandardMaterial({ color: 0xb58d64, roughness: 0.88, flatShading: true });
+    const buttressMat = new THREE.MeshStandardMaterial({ color: 0xb58d64, roughness: 0.88, flatShading: false });
     const buttressInst = new THREE.InstancedMesh(buttressGeo, buttressMat, buttressFrames.length);
     const copingGeo = new THREE.BoxGeometry(1.28, 0.45, 1.48);
     const copingInst = new THREE.InstancedMesh(copingGeo, capMat, buttressFrames.length);
@@ -794,7 +794,7 @@ export function buildSanctumTrack(maxAnisotropy: number, isMobile = false): Sanc
     color: 0xd4a35d,
     roughness: 0.8,
     metalness: 0.02,
-    flatShading: true,
+    flatShading: false,
   });
   const chevLeftList: Array<{ f: TrackFrame; side: -1 | 1 }> = [];
   const chevRightList: Array<{ f: TrackFrame; side: -1 | 1 }> = [];
@@ -889,10 +889,10 @@ export function buildSanctumTrack(maxAnisotropy: number, isMobile = false): Sanc
   const lanternBodyGeo = new THREE.OctahedronGeometry(0.85, 0);
 
   const stoneMat = new THREE.MeshStandardMaterial({ map: tex.wallAshlar, color: 0xecd9bf, roughness: 0.86 });
-  const tealMat = new THREE.MeshStandardMaterial({ color: 0x26b5ce, roughness: 0.58, flatShading: true });
-  const coralMat = new THREE.MeshStandardMaterial({ color: 0xef5f4a, roughness: 0.62, flatShading: true });
-  const goldMat = new THREE.MeshStandardMaterial({ color: 0xf4c145, roughness: 0.35, metalness: 0.42, flatShading: true });
-  const mossMat = new THREE.MeshStandardMaterial({ color: 0x6db946, roughness: 0.88, flatShading: true });
+  const tealMat = new THREE.MeshStandardMaterial({ color: 0x26b5ce, roughness: 0.58, flatShading: false });
+  const coralMat = new THREE.MeshStandardMaterial({ color: 0xef5f4a, roughness: 0.62, flatShading: false });
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xf4c145, roughness: 0.35, metalness: 0.42, flatShading: false });
+  const mossMat = new THREE.MeshStandardMaterial({ color: 0x6db946, roughness: 0.88, flatShading: false });
   const friezeMat = new THREE.MeshStandardMaterial({ map: tex.frieze, roughness: 0.76, metalness: 0.05 });
   const lanternGlowMat = new THREE.MeshStandardMaterial({
     color: 0xffe48a,

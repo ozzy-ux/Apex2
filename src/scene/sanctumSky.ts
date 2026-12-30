@@ -228,7 +228,7 @@ function buildSculptedMountainRing(opts: RidgeRingOptions): THREE.Mesh {
     vertexColors: true,
     roughness: opts.roughness,
     metalness: 0.02,
-    flatShading: true,
+    flatShading: false,
     side: THREE.DoubleSide,
   });
 
@@ -284,7 +284,7 @@ function buildSculptedCloudClusters(isMobile: boolean, seed: number): {
     emissiveIntensity: 0.24,
     roughness: 0.94,
     metalness: 0.0,
-    flatShading: true,
+    flatShading: false,
     fog: false,
   });
 
@@ -341,11 +341,11 @@ function buildDistantFloatingIslets(seed: number): {
 
   const rockGeo = new THREE.ConeGeometry(1, 1.85, 6);
   rockGeo.rotateX(Math.PI);
-  const rockMat = new THREE.MeshStandardMaterial({ color: 0x8ea6be, roughness: 0.9, flatShading: true });
+  const rockMat = new THREE.MeshStandardMaterial({ color: 0x8ea6be, roughness: 0.9, flatShading: false });
   const grassGeo = new THREE.CylinderGeometry(1.06, 0.96, 0.24, 6);
-  const grassMat = new THREE.MeshStandardMaterial({ color: 0x76b872, roughness: 0.88, flatShading: true });
+  const grassMat = new THREE.MeshStandardMaterial({ color: 0x76b872, roughness: 0.88, flatShading: false });
   const spireGeo = new THREE.BoxGeometry(0.18, 1.05, 0.18);
-  const spireMat = new THREE.MeshStandardMaterial({ color: 0xe6cfa8, roughness: 0.82, flatShading: true });
+  const spireMat = new THREE.MeshStandardMaterial({ color: 0xe6cfa8, roughness: 0.82, flatShading: false });
   const gemGeo = new THREE.OctahedronGeometry(0.16, 0);
   const gemMat = new THREE.MeshStandardMaterial({
     color: 0x5eead4,

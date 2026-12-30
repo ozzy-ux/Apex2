@@ -1052,29 +1052,37 @@ const APEX_FINISH_T_OFFSET = 0.04;
 let cachedApexMetadata: TrackMetadata | null = null;
 let cachedApexCurvatures: number[] | null = null;
 
-function getApexSmoothedCurvatures(): number[] {
+function getApexExactCurvatures(): number[] {
   if (cachedApexCurvatures) return cachedApexCurvatures;
   const { samples } = getCircuitData();
   const n = samples.length;
-  // Negate to match Racing sign convention, then apply gentle circular Gaussian smoothing
-  // (removes sharp GT hairpin spikes that don't match the other 4 scaled/relaxed arenas)
-  const raw = samples.map((s) => -s.curvature);
-  let cur = raw;
-  const passes = 6;
-  for (let p = 0; p < passes; p++) {
-    const next = new Array<number>(n);
-    for (let i = 0; i < n; i++) {
-      const prev = cur[(i - 1 + n) % n];
-      const self = cur[i];
-      const nxt = cur[(i + 1) % n];
-      next[i] = prev * 0.25 + self * 0.5 + nxt * 0.25;
-    }
-    cur = next;
+  // Compute exact 1:1 horizontal curvature directly from the road centerline positions
+  // (matches buildTrackCache for Aether, Canyon, Granite, and Sanctum so hands-off driving
+  // stays truly straight in world space without corner auto-steering or smoothing lag).
+  const raw = new Array<number>(n).fill(0);
+  for (let i = 0; i < n; i++) {
+    const prev = samples[(i - 1 + n) % n].position;
+    const curr = samples[i].position;
+    const next = samples[(i + 1) % n].position;
+
+    const d1x = curr.x - prev.x;
+    const d1z = curr.z - prev.z;
+    const d2x = next.x - curr.x;
+    const d2z = next.z - curr.z;
+    const l1 = Math.hypot(d1x, d1z) || 1;
+    const l2 = Math.hypot(d2x, d2z) || 1;
+    const n1x = d1x / l1;
+    const n1z = d1z / l1;
+    const n2x = d2x / l2;
+    const n2z = d2z / l2;
+
+    const crossY = n1x * n2z - n1z * n2x; // >0 turns right (+binormal)
+    const dot = Math.max(-1, Math.min(1, n1x * n2x + n1z * n2z));
+    const angle = Math.atan2(crossY, dot);
+    const ds = (l1 + l2) * 0.5;
+    raw[i] = angle / Math.max(ds, 1e-4);
   }
-  // Calibrate peak curvature to match Aether/Canyon/Granite/Sanctum (~0.023–0.030 max)
-  const APEX_CURV_SCALE = 0.68;
-  const APEX_CURV_CLAMP = 0.0255;
-  cachedApexCurvatures = cur.map((c) => Math.max(-APEX_CURV_CLAMP, Math.min(APEX_CURV_CLAMP, c * APEX_CURV_SCALE)));
+  cachedApexCurvatures = raw;
   return cachedApexCurvatures;
 }
 
@@ -1090,7 +1098,7 @@ function sampleApexFrame(tInput: number): TrackFrame {
   const circuit = getCircuitData();
   const { samples, totalLength } = circuit;
   const n = samples.length;
-  const curvatures = getApexSmoothedCurvatures();
+  const curvatures = getApexExactCurvatures();
   const t = wrapMod(tInput, 1);
   // Shift so FINISH_T (0.04) sits exactly at Apex Valley's Start/Finish gantry (sample 0)
   const apexT = wrapMod(t - APEX_FINISH_T_OFFSET, 1);

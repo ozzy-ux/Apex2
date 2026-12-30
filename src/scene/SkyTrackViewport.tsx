@@ -15,7 +15,6 @@ import { buildSanctumTrack } from './sanctumTrackBuilder';
 import { createSanctumSky, SanctumSkyRig } from './sanctumSky';
 import { buildSanctumWorld, SanctumWorldResult } from './sanctumWorldBuilder';
 import { buildApexWorld, ApexWorldResult } from './apexWorldBuilder';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { buildWorldEnvironment, WorldBuildResult } from './worldBuilder';
 import { createSkyAndLighting, DAYLIGHT } from './skyAndLighting';
 import {
@@ -374,7 +373,6 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
     let canyonSky: CanyonSkyRig | null = null;
     let graniteSky: GraniteSkyRig | null = null;
     let sanctumSky: SanctumSkyRig | null = null;
-    let apexEnvRT: THREE.WebGLRenderTarget | null = null;
     let apexWorld: ApexWorldResult | null = null;
     if (isCanyon) {
       skyRig.skyMesh.visible = false;
@@ -443,25 +441,22 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
       skyRig.keyLight.intensity = 0;
       skyRig.hemiLight.intensity = 0;
       skyRig.rimLight.intensity = 0;
-      const pmremGenerator = new THREE.PMREMGenerator(renderer);
-      apexEnvRT = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
-      scene.environment = apexEnvRT.texture;
-      pmremGenerator.dispose();
       renderer.shadowMap.enabled = !isSoftwareGl;
       renderer.shadowMap.type = isMobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
       renderer.shadowMap.autoUpdate = false;
       renderer.shadowMap.needsUpdate = true;
     }
 
-    // Tight texel-snapped directional road shadows on Granite Pass & Sunstone Sanctum (desktop hardware WebGL only)
-    const enableGraniteShadows = (isGranite || isSanctum) && !isMobile && !isSoftwareGl;
-    const graniteSunDir = isSanctum
-      ? new THREE.Vector3(420, 560, -710).normalize()
-      : new THREE.Vector3(520, 390, -1420).normalize();
+    // Tight texel-snapped directional road shadows across all arenas (desktop hardware WebGL only)
+    const enableKartShadows = !isMobile && !isSoftwareGl;
+    const enableRoadShadows = !isApex && enableKartShadows;
+    const shadowSunDir = skyRig.keyLight.position.clone().normalize();
     const SHADOW_EXTENT = 68;
     const SHADOW_MAP_SIZE = 1024;
     const SHADOW_TEXEL_SIZE = (SHADOW_EXTENT * 2) / SHADOW_MAP_SIZE;
+    const APEX_SHADOW_TEXEL_SIZE = (SHADOW_EXTENT * 2) / 2048;
     const _shadowFocus = new THREE.Vector3();
+    let apexShadowWide = true;
     const setShadowCasting = (obj: THREE.Object3D, enabled: boolean) => {
       obj.traverse((child) => {
         if ((child as THREE.Mesh).isMesh) {
@@ -475,7 +470,7 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
         }
       });
     };
-    if (enableGraniteShadows) {
+    if (enableRoadShadows) {
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       skyRig.keyLight.castShadow = true;
@@ -578,7 +573,7 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
     const audio = createRaceAudio(stateRef.current.muted);
     setMutedFnRef.current = (m: boolean) => audio.setMuted(m);
     const lockOnReticle = createLockOnReticle();
-    if (enableGraniteShadows) setShadowCasting(kartRig.group, true);
+    if (enableKartShadows) setShadowCasting(kartRig.group, true);
     scene.add(kartRig.group);
     scene.add(kartEffects.group);
     scene.add(lockOnReticle);
@@ -661,7 +656,7 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
         const rig = createAnyKartRig(st.driverId, { maxAnisotropy });
         const shieldDome = createShieldDome();
         shieldDome.scale.setScalar(getVehicleShieldScale(st.driverId));
-        if (enableGraniteShadows) setShadowCasting(rig.group, true);
+        if (enableKartShadows) setShadowCasting(rig.group, true);
         rig.group.add(shieldDome);
         scene.add(rig.group);
         return {
@@ -1236,7 +1231,7 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
       playerShieldDome.scale.setScalar(getVehicleShieldScale(nextId));
       kartRig.group.add(playerShieldDome);
       kartRig.group.add(bumperRack.group);
-      if (enableGraniteShadows) setShadowCasting(kartRig.group, true);
+      if (enableKartShadows) setShadowCasting(kartRig.group, true);
       scene.add(kartRig.group);
       // Avoid duplicating player's chosen vehicle among AI rivals
       if (aiEntities.some((e) => e.state.driverId === nextId)) {
@@ -1573,8 +1568,8 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
       }
       track?.update(simTime);
 
-      // Keep Granite Pass's tight shadow frustum centered on the car (drive) or view target, snapped to texels
-      if (enableGraniteShadows) {
+      // Keep tight texel-snapped shadow frustums centered on the car (drive) or view target across all arenas
+      if (enableRoadShadows) {
         const focusSrc = mode === 'drive' ? _kartPos : controls.target;
         _shadowFocus.set(
           Math.round(focusSrc.x / SHADOW_TEXEL_SIZE) * SHADOW_TEXEL_SIZE,
@@ -1582,7 +1577,19 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
           Math.round(focusSrc.z / SHADOW_TEXEL_SIZE) * SHADOW_TEXEL_SIZE
         );
         skyRig.keyLight.target.position.copy(_shadowFocus);
-        skyRig.keyLight.position.copy(_shadowFocus).addScaledVector(graniteSunDir, 155);
+        skyRig.keyLight.position.copy(_shadowFocus).addScaledVector(shadowSunDir, 155);
+      } else if (isApex && enableKartShadows && apexWorld) {
+        if (mode === 'drive') {
+          const sx = Math.round(_kartPos.x / APEX_SHADOW_TEXEL_SIZE) * APEX_SHADOW_TEXEL_SIZE;
+          const sz = Math.round(_kartPos.z / APEX_SHADOW_TEXEL_SIZE) * APEX_SHADOW_TEXEL_SIZE;
+          apexWorld.setShadowFocus(sx, sz, SHADOW_EXTENT);
+          renderer.shadowMap.needsUpdate = true;
+          apexShadowWide = false;
+        } else if (!apexShadowWide) {
+          apexWorld.setShadowFocus(0, -185, 620);
+          renderer.shadowMap.needsUpdate = true;
+          apexShadowWide = true;
+        }
       }
 
       // Update pickup respawn timers and animations across ALL camera views
@@ -3650,7 +3657,6 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
       graniteWorld?.dispose();
       sanctumWorld?.dispose();
       apexWorld?.dispose();
-      apexEnvRT?.dispose();
       sharedGraniteRockPbr?.dispose();
       canyonSky?.dispose();
       graniteSky?.dispose();

@@ -37,19 +37,19 @@ const MOOD_CONFIGS: Record<LightingMood, MoodConfig> = {
     skyHorizon: 0x8cd0f2,
     sunDiscColor: 0xfff6d8,
     sunColor: 0xffefc2,
-    sunIntensity: 3.35,
+    sunIntensity: 2.72,
     hemiSky: 0x72c2ff,
     hemiGround: 0x8f7d3c,
-    hemiIntensity: 0.88,
+    hemiIntensity: 1.28,
     fogColor: 0x90cbeb,
     fogDensity: 0.00021,
-    exposure: 0.86,
-    environmentIntensity: 0.56,
+    exposure: 1.05,
+    environmentIntensity: 0.62,
     rimColor: 0x7abfff,
-    rimIntensity: 0.52,
+    rimIntensity: 0.56,
     cloudTop: 0xffffff,
     cloudBottom: 0xbce0f7,
-    cloudBrightness: 1.55,
+    cloudBrightness: 1.28,
     cloudOpacity: 0.96,
   },
   overcast: {
@@ -328,6 +328,35 @@ export function createLightingRig(
   scene.add(rimLight);
 
   const sunVec = new THREE.Vector3();
+  let envTarget: THREE.WebGLRenderTarget | null = null;
+  let bakedEnvMood: LightingMood | null = null;
+
+  const bakeSkyEnvironment = (groundBounceHex: number) => {
+    const envScene = new THREE.Scene();
+    const envSphereGeom = new THREE.SphereGeometry(50, 32, 20);
+    const envSphere = new THREE.Mesh(envSphereGeom, skyDome.material);
+    envScene.add(envSphere);
+
+    const groundBounceGeom = new THREE.CircleGeometry(42, 20);
+    groundBounceGeom.rotateX(-Math.PI * 0.5);
+    const groundBounceMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(groundBounceHex).multiplyScalar(0.55),
+    });
+    const groundBounce = new THREE.Mesh(groundBounceGeom, groundBounceMat);
+    groundBounce.position.y = -24;
+    envScene.add(groundBounce);
+
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    const nextEnv = pmremGenerator.fromScene(envScene, 0.025);
+    pmremGenerator.dispose();
+    envSphereGeom.dispose();
+    groundBounceGeom.dispose();
+    groundBounceMat.dispose();
+
+    envTarget?.dispose();
+    envTarget = nextEnv;
+    scene.environment = envTarget.texture;
+  };
 
   const applyMood = (mood: LightingMood) => {
     const cfg = MOOD_CONFIGS[mood];
@@ -361,6 +390,10 @@ export function createLightingRig(
 
     scene.fog = new THREE.FogExp2(cfg.fogColor, cfg.fogDensity);
     scene.background = new THREE.Color(cfg.fogColor);
+    if (bakedEnvMood !== mood) {
+      bakeSkyEnvironment(cfg.hemiGround);
+      bakedEnvMood = mood;
+    }
     scene.environmentIntensity = cfg.environmentIntensity;
     renderer.toneMappingExposure = cfg.exposure;
   };
@@ -389,6 +422,11 @@ export function createLightingRig(
     applyMood,
     setShadowFocus,
     dispose: () => {
+      if (envTarget && scene.environment === envTarget.texture) {
+        scene.environment = null;
+      }
+      envTarget?.dispose();
+      envTarget = null;
       skyDome.dispose();
       clouds.dispose();
     },

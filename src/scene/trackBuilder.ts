@@ -171,6 +171,7 @@ export function buildRaceTrack(textures: ProceduralTextureSet): TrackBuildResult
 
   const roadMesh = new THREE.Mesh(roadGeom, roadMat);
   roadMesh.name = 'TrackRoadSurface';
+  roadMesh.receiveShadow = true;
   group.add(roadMesh);
 
   // --- 2. Thick trapezoidal deck underside and retaining sides (variable width + gap cutout) ---
@@ -537,6 +538,7 @@ export function buildRaceTrack(textures: ProceduralTextureSet): TrackBuildResult
   geometries.push(decalGeom);
   const decalMesh = new THREE.Mesh(decalGeom, startMat);
   decalMesh.renderOrder = 2;
+  decalMesh.receiveShadow = true;
   group.add(decalMesh);
 
   // Shared weathered timber & iron hardware materials + helpers (reused by StartFinishGate & TimberPergolaTunnel)
@@ -1229,6 +1231,7 @@ export function buildRaceTrack(textures: ProceduralTextureSet): TrackBuildResult
     beamMesh.instanceMatrix.needsUpdate = true;
     if (plankMesh.instanceColor) plankMesh.instanceColor.needsUpdate = true;
     if (beamMesh.instanceColor) beamMesh.instanceColor.needsUpdate = true;
+    plankMesh.receiveShadow = true;
     plankMesh.computeBoundingSphere();
     beamMesh.computeBoundingSphere();
     group.add(plankMesh, beamMesh);

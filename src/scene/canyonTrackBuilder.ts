@@ -496,6 +496,7 @@ export function buildCanyonTrack(maxAnisotropy = 4): TrackBuildResult {
 
   const roadMesh = new THREE.Mesh(roadGeom, roadDeckMat);
   roadMesh.name = 'CanyonRoadSurface';
+  roadMesh.receiveShadow = true;
   group.add(roadMesh);
 
   // --- 2. Flush Edge LED Warning Strips (NO raised fence — clearly shows open drop-off!) ---
@@ -870,6 +871,7 @@ export function buildCanyonTrack(maxAnisotropy = 4): TrackBuildResult {
   const checkerMesh = new THREE.Mesh(checkerGeom, checkerMat);
   checkerMesh.position.y = 0.05;
   checkerMesh.renderOrder = 3;
+  checkerMesh.receiveShadow = true;
   finishHolder.add(checkerMesh);
 
   const spanW = finishFrame.width + 3.6;
