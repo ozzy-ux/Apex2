@@ -3,8 +3,6 @@
  * Scale: 1 world unit = 1 meter. Target circuit length ~3,500 m (full Blur-style circuit).
  */
 
-import { getCircuitData } from './apexTrackMath';
-
 export interface Vec3 {
   x: number;
   y: number;
@@ -43,7 +41,7 @@ export interface TrackMetadata {
   landmarks: TrackLandmark[];
 }
 
-export type ArenaId = 'aether' | 'canyon' | 'granite' | 'sanctum' | 'apex';
+export type ArenaId = 'aether' | 'canyon' | 'granite' | 'sanctum' | 'glacier';
 
 export interface TrackGapDef {
   rampStartT: number;
@@ -145,9 +143,6 @@ function evalWidthProfile(profile: readonly { t: number; width: number }[], tInp
 }
 
 export function getTrackWidthAt(tInput: number): number {
-  if (activeArena === 'apex') {
-    return sampleApexFrame(tInput).width;
-  }
   return evalWidthProfile(getActiveSpec().widthProfile, tInput);
 }
 
@@ -283,7 +278,7 @@ export function isSanctumLagoonCausewayAt(tInput: number): boolean {
  * and painted stone curbs (everything outside the open Lagoon Causeway & gap jump).
  */
 export function isSanctumGuardedWallAt(tInput: number): boolean {
-  if (activeArena === 'apex') return true;
+  if (activeArena === 'glacier') return true;
   if (activeArena !== 'sanctum') return false;
   const t = wrapMod(tInput, 1);
   if (isInTrackGap(t)) return false;
@@ -574,6 +569,70 @@ const SANCTUM_BOOST_PADS: readonly BoostPadDef[] = [
 
 export const SANCTUM_LAGOON_WATER_Y = -20;
 
+/**
+ * Glacier Pass — high-speed alpine ice pass wrapping a central frozen lake & crevasse basin:
+ * wide Glacier Gate straight -> sweeping east ridge climb -> flowing Ice S-curves ->
+ * high north crystal tunnel bend -> plunging crevasse descent -> banked final ice hairpin.
+ */
+const GLACIER_CONTROL_POINTS: readonly Vec3[] = [
+  // Sector 1: Wide Glacier Gate Straight along the south bank of the frozen lake (heading +X)
+  { x: -165, y: 12, z: 268 },
+  { x: -20, y: 12, z: 272 },
+  { x: 145, y: 14, z: 264 },
+
+  // Sector 2: Sweeping fast right-hand climb up the East Ice Wall
+  { x: 292, y: 28, z: 210 },
+  { x: 372, y: 48, z: 96 },
+  { x: 348, y: 68, z: -38 },
+
+  // Sector 3: High Ice Ridge S-curves overlooking the central glacier basin
+  { x: 262, y: 84, z: -124 },
+  { x: 298, y: 96, z: -242 },
+  { x: 205, y: 104, z: -326 },
+
+  // Sector 4: Sweeping North Crystal Tunnel Bend (high summit arc)
+  { x: 52, y: 106, z: -338 },
+  { x: -102, y: 96, z: -292 },
+  { x: -222, y: 74, z: -232 },
+
+  // Sector 5: Dramatic Crevasse Plunge dropping toward the western frozen basin
+  { x: -348, y: 44, z: -148 },
+  { x: -392, y: 14, z: -18 },
+  { x: -332, y: -4, z: 112 },
+
+  // Sector 6: Wide banked Ice Hairpin sweeping smoothly back onto Glacier Gate Straight
+  { x: -398, y: 2, z: 222 },
+  { x: -326, y: 10, z: 304 },
+];
+
+const GLACIER_SCALE_XZ = 1.22;
+const GLACIER_SCALE_Y = 1.08;
+
+const GLACIER_WIDTH_PROFILE: readonly { t: number; width: number }[] = [
+  { t: 0.0, width: 25.0 },   // Wide Glacier Gate Straight
+  { t: 0.12, width: 24.4 },  // Start straight exit
+  { t: 0.24, width: 23.0 },  // East Ice Wall sweeping climb
+  { t: 0.36, width: 22.0 },  // Ice Ridge S-curves entry
+  { t: 0.44, width: 21.8 },  // Flowing S-curves mid
+  { t: 0.54, width: 22.2 },  // Crystal Tunnel approach
+  { t: 0.62, width: 21.5 },  // Ice-Crystal Tunnel bend
+  { t: 0.72, width: 23.0 },  // Crevasse Plunge opening wide
+  { t: 0.84, width: 24.0 },  // Western Basin sweep
+  { t: 0.92, width: 24.6 },  // Banked final ice hairpin slingshot
+  { t: 1.0, width: 25.0 },
+];
+
+const GLACIER_BOOST_PADS: readonly BoostPadDef[] = [
+  { id: 'glacier_pad_launch', t: 0.075, lengthMeters: 24, lateralCenter: 0, widthMeters: 7.8 },
+  { id: 'glacier_pad_east', t: 0.255, lengthMeters: 22, lateralCenter: -2.0, widthMeters: 7.2 },
+  { id: 'glacier_pad_ridge', t: 0.435, lengthMeters: 22, lateralCenter: 0, widthMeters: 7.0 },
+  { id: 'glacier_pad_tunnel', t: 0.595, lengthMeters: 24, lateralCenter: 0, widthMeters: 7.0 },
+  { id: 'glacier_pad_plunge', t: 0.755, lengthMeters: 24, lateralCenter: 2.2, widthMeters: 7.4 },
+  { id: 'glacier_pad_final', t: 0.942, lengthMeters: 24, lateralCenter: 0, widthMeters: 7.8 },
+];
+
+export const GLACIER_LAKE_WATER_Y = -18;
+
 interface ArenaTrackSpec {
   id: ArenaId;
   name: string;
@@ -681,30 +740,27 @@ const ARENA_SPECS: Record<ArenaId, ArenaTrackSpec> = {
       { id: 'switchback', label: 'Totem Turns', t: findClosestT({ x: -120 * SANCTUM_SCALE_XZ, y: 32 * SANCTUM_SCALE_Y, z: 138 * SANCTUM_SCALE_XZ }) },
     ],
   },
-  apex: {
-    id: 'apex',
-    name: 'Apex Valley',
-    scaledPoints: [],
-    widthProfile: [{ t: 0, width: 19.5 }],
-    boostPads: [
-      { id: 'apex_pad_launch', t: 0.072, lengthMeters: 20, lateralCenter: 0, widthMeters: 6.4 },
-      { id: 'apex_pad_t1_exit', t: 0.195, lengthMeters: 18, lateralCenter: -1.5, widthMeters: 5.8 },
-      { id: 'apex_pad_east_climb', t: 0.315, lengthMeters: 20, lateralCenter: 0, widthMeters: 5.8 },
-      { id: 'apex_pad_scurve_exit', t: 0.495, lengthMeters: 18, lateralCenter: 0, widthMeters: 5.4 },
-      { id: 'apex_pad_ridge_crest', t: 0.645, lengthMeters: 18, lateralCenter: 0, widthMeters: 5.6 },
-      { id: 'apex_pad_final', t: 0.945, lengthMeters: 22, lateralCenter: 0, widthMeters: 6.6 },
-    ],
+  glacier: {
+    id: 'glacier',
+    name: 'Glacier Pass',
+    scaledPoints: GLACIER_CONTROL_POINTS.map((p) => ({
+      x: p.x * GLACIER_SCALE_XZ,
+      y: p.y * GLACIER_SCALE_Y,
+      z: p.z * GLACIER_SCALE_XZ,
+    })),
+    widthProfile: GLACIER_WIDTH_PROFILE,
+    boostPads: GLACIER_BOOST_PADS,
     gapJump: null,
     splitPath: null,
-    maxBankDeg: 12,
-    bankScale: 42,
-    relaxPasses: 0,
-    buildLandmarks: () => [
-      { id: 'start', label: 'Start Grid', t: 0.04 },
-      { id: 'turn1', label: 'Turn 1 Hairpin', t: 0.145 },
-      { id: 'scurves', label: 'Mid-Valley S', t: 0.455 },
-      { id: 'ridge', label: 'North Ridge', t: 0.635 },
-      { id: 'hairpin', label: 'Autumn Hairpin', t: 0.805 },
+    maxBankDeg: 30,
+    bankScale: 42 * WORLD_SCALE,
+    relaxPasses: 165,
+    buildLandmarks: (findClosestT) => [
+      { id: 'start', label: 'Glacier Gate', t: 0.04 },
+      { id: 'east_wall', label: 'Ice Ridge', t: findClosestT({ x: 372 * GLACIER_SCALE_XZ, y: 48 * GLACIER_SCALE_Y, z: 96 * GLACIER_SCALE_XZ }) },
+      { id: 'scurves', label: 'Crystal Bend', t: findClosestT({ x: 205 * GLACIER_SCALE_XZ, y: 104 * GLACIER_SCALE_Y, z: -326 * GLACIER_SCALE_XZ }) },
+      { id: 'plunge', label: 'Crevasse Drop', t: findClosestT({ x: -348 * GLACIER_SCALE_XZ, y: 44 * GLACIER_SCALE_Y, z: -148 * GLACIER_SCALE_XZ }) },
+      { id: 'hairpin', label: 'Final Hairpin', t: findClosestT({ x: -398 * GLACIER_SCALE_XZ, y: 2 * GLACIER_SCALE_Y, z: 222 * GLACIER_SCALE_XZ }) },
     ],
   },
 };
@@ -1048,143 +1104,11 @@ export function getTrackCache(id: ArenaId = activeArena): TrackCache {
   return cache;
 }
 
-const APEX_FINISH_T_OFFSET = 0.04;
-let cachedApexMetadata: TrackMetadata | null = null;
-let cachedApexCurvatures: number[] | null = null;
-
-function getApexExactCurvatures(): number[] {
-  if (cachedApexCurvatures) return cachedApexCurvatures;
-  const { samples } = getCircuitData();
-  const n = samples.length;
-  // Compute exact 1:1 horizontal curvature directly from the road centerline positions
-  // (matches buildTrackCache for Aether, Canyon, Granite, and Sanctum so hands-off driving
-  // stays truly straight in world space without corner auto-steering or smoothing lag).
-  const raw = new Array<number>(n).fill(0);
-  for (let i = 0; i < n; i++) {
-    const prev = samples[(i - 1 + n) % n].position;
-    const curr = samples[i].position;
-    const next = samples[(i + 1) % n].position;
-
-    const d1x = curr.x - prev.x;
-    const d1z = curr.z - prev.z;
-    const d2x = next.x - curr.x;
-    const d2z = next.z - curr.z;
-    const l1 = Math.hypot(d1x, d1z) || 1;
-    const l2 = Math.hypot(d2x, d2z) || 1;
-    const n1x = d1x / l1;
-    const n1z = d1z / l1;
-    const n2x = d2x / l2;
-    const n2z = d2z / l2;
-
-    const crossY = n1x * n2z - n1z * n2x; // >0 turns right (+binormal)
-    const dot = Math.max(-1, Math.min(1, n1x * n2x + n1z * n2z));
-    const angle = Math.atan2(crossY, dot);
-    const ds = (l1 + l2) * 0.5;
-    raw[i] = angle / Math.max(ds, 1e-4);
-  }
-  cachedApexCurvatures = raw;
-  return cachedApexCurvatures;
-}
-
-function lerpVec3(a: Vec3, b: Vec3, u: number): Vec3 {
-  return {
-    x: a.x + (b.x - a.x) * u,
-    y: a.y + (b.y - a.y) * u,
-    z: a.z + (b.z - a.z) * u,
-  };
-}
-
-function sampleApexFrame(tInput: number): TrackFrame {
-  const circuit = getCircuitData();
-  const { samples, totalLength } = circuit;
-  const n = samples.length;
-  const curvatures = getApexExactCurvatures();
-  const t = wrapMod(tInput, 1);
-  // Shift so FINISH_T (0.04) sits exactly at Apex Valley's Start/Finish gantry (sample 0)
-  const apexT = wrapMod(t - APEX_FINISH_T_OFFSET, 1);
-  const fIdx = apexT * n;
-  const i0 = Math.floor(fIdx) % n;
-  const i1 = (i0 + 1) % n;
-  const frac = fIdx - Math.floor(fIdx);
-  const a = samples[i0];
-  const b = samples[i1];
-
-  const position = lerpVec3(a.position, b.position, frac);
-  const tangent = vNorm(lerpVec3(a.tangent, b.tangent, frac));
-  // Apex right vector aligns with Racing binormal; re-orthogonalize after linear interpolation
-  const rawNormal = vNorm(lerpVec3(a.up, b.up, frac));
-  const binormal = vNorm(vCross(tangent, rawNormal));
-  const normal = vNorm(vCross(binormal, tangent));
-  const bankAngle = -(a.bankAngle + (b.bankAngle - a.bankAngle) * frac);
-  const curvature = curvatures[i0] + (curvatures[i1] - curvatures[i0]) * frac;
-  const width = (a.halfWidth + (b.halfWidth - a.halfWidth) * frac) * 2;
-
-  return {
-    t,
-    distance: t * totalLength,
-    position,
-    tangent,
-    normal,
-    binormal,
-    bankAngle,
-    curvature,
-    width,
-  };
-}
-
-function getApexMetadata(): TrackMetadata {
-  if (cachedApexMetadata) return cachedApexMetadata;
-  const circuit = getCircuitData();
-  let minW = Infinity;
-  let maxW = -Infinity;
-  let sumW = 0;
-  let maxBank = 0;
-  let cumTurn = 0;
-  for (let i = 0; i < circuit.samples.length; i++) {
-    const s = circuit.samples[i];
-    const w = s.halfWidth * 2;
-    if (w < minW) minW = w;
-    if (w > maxW) maxW = w;
-    sumW += w;
-    const bankDeg = Math.abs((s.bankAngle * 180) / Math.PI);
-    if (bankDeg > maxBank) maxBank = bankDeg;
-    const ds = circuit.totalLength / circuit.samples.length;
-    cumTurn += Math.abs(s.curvature) * ds;
-  }
-  const { minX, maxX, minZ, maxZ } = circuit.bounds;
-  cachedApexMetadata = {
-    totalLengthMeters: circuit.totalLength,
-    trackWidthMeters: sumW / Math.max(1, circuit.samples.length),
-    minTrackWidthMeters: minW,
-    maxTrackWidthMeters: maxW,
-    minY: circuit.minElevation,
-    maxY: circuit.maxElevation,
-    elevationSpanMeters: circuit.maxElevation - circuit.minElevation,
-    maxBankDegrees: maxBank,
-    cumulativeTurnDegrees: (cumTurn * 180) / Math.PI,
-    bounds: {
-      min: { x: minX, y: circuit.minElevation, z: minZ },
-      max: { x: maxX, y: circuit.maxElevation, z: maxZ },
-      center: {
-        x: (minX + maxX) * 0.5,
-        y: (circuit.minElevation + circuit.maxElevation) * 0.5,
-        z: (minZ + maxZ) * 0.5,
-      },
-    },
-    landmarks: ARENA_SPECS.apex.buildLandmarks(() => 0.04),
-  };
-  return cachedApexMetadata;
-}
-
 export function getTrackMetadata(id: ArenaId = activeArena): TrackMetadata {
-  if (id === 'apex') return getApexMetadata();
   return getTrackCache(id).metadata;
 }
 
 export function sampleTrackAt(tInput: number): TrackFrame {
-  if (activeArena === 'apex') {
-    return sampleApexFrame(tInput);
-  }
   const cache = getTrackCache();
   const t = wrapMod(tInput, 1);
   const distance = t * cache.totalLength;

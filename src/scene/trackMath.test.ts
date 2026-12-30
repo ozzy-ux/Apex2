@@ -324,3 +324,54 @@ test('sunstone sanctum arena satisfies lagoon jump, guarded wall, and clearance 
   }
 });
 
+test('glacier pass arena satisfies fast sweeping alpine pass invariants', async () => {
+  const { setActiveArena, getActiveTrackGap, getActiveTrackSplit, getActiveBoostPads, isSanctumGuardedWallAt } =
+    await import('./trackMath');
+  try {
+    setActiveArena('glacier');
+    const meta = getTrackMetadata('glacier');
+    assert.ok(
+      meta.totalLengthMeters >= 2700 && meta.totalLengthMeters <= 3250,
+      `Expected Glacier Pass ~2.93 km, got ${meta.totalLengthMeters.toFixed(1)}m`
+    );
+    assert.ok(
+      meta.minTrackWidthMeters >= 20.5 && meta.maxTrackWidthMeters <= 26.0,
+      `Expected wide sweeping road 21.5-25.0m, got ${meta.minTrackWidthMeters.toFixed(1)}..${meta.maxTrackWidthMeters.toFixed(1)}m`
+    );
+    assert.ok(
+      meta.elevationSpanMeters >= 95,
+      `Expected alpine elevation span >= 95m, got ${meta.elevationSpanMeters.toFixed(1)}m`
+    );
+    assert.equal(getActiveTrackGap(), null, 'Glacier Pass should remain continuous with no gap jump');
+    assert.equal(getActiveTrackSplit(), null, 'Glacier Pass uses a single wide ribbon');
+    assert.equal(isSanctumGuardedWallAt(0.25), true, 'Glacier Pass side guardrails should stay active');
+    assert.ok(getActiveBoostPads().length >= 5, 'Glacier Pass should include boost pads');
+
+    const start = sampleTrackAt(0);
+    const end = sampleTrackAt(0.9999);
+    const posGap = Math.hypot(
+      start.position.x - end.position.x,
+      start.position.y - end.position.y,
+      start.position.z - end.position.z
+    );
+    assert.ok(posGap < 1.5, `Expected closed loop seam < 1.5m, got ${posGap.toFixed(3)}m`);
+
+    const N = 360;
+    const frames = sampleTrackArray(N);
+    for (let i = 0; i < N; i++) {
+      assert.ok(
+        Math.abs(frames[i].curvature) <= 0.025,
+        `Glacier curvature too sharp (${frames[i].curvature.toFixed(4)}) at t=${frames[i].t.toFixed(3)}`
+      );
+      for (let j = i + 25; j < N; j++) {
+        if (N - (j - i) < 25) continue;
+        const a = frames[i].position;
+        const b = frames[j].position;
+        const d = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+        assert.ok(d >= 80, `Glacier Pass clearance violation ${d.toFixed(1)}m between ${i} and ${j}`);
+      }
+    }
+  } finally {
+    setActiveArena('aether');
+  }
+});

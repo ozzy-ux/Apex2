@@ -9,16 +9,16 @@ import { LandscapeGuard } from './components/LandscapeGuard';
 import { DEFAULT_PLAYER_VEHICLE_ID, isValidRacerId } from './scene/driftVehicles';
 
 function readInitialArena(): ArenaId {
-  if (typeof window === 'undefined') return 'apex';
+  if (typeof window === 'undefined') return 'glacier';
   const param = new URLSearchParams(window.location.search).get('arena');
-  if (param === 'apex' || param === 'canyon' || param === 'aether' || param === 'granite' || param === 'sanctum') return param;
+  if (param === 'glacier' || param === 'canyon' || param === 'aether' || param === 'granite' || param === 'sanctum') return param;
   try {
     const stored = window.localStorage.getItem('aether_circuit_arena_id');
-    if (stored === 'apex' || stored === 'canyon' || stored === 'aether' || stored === 'granite' || stored === 'sanctum') return stored;
+    if (stored === 'glacier' || stored === 'canyon' || stored === 'aether' || stored === 'granite' || stored === 'sanctum') return stored;
   } catch {
     // Ignore storage errors
   }
-  return 'apex';
+  return 'glacier';
 }
 
 function readInitialCamera(): CameraMode {
@@ -326,8 +326,8 @@ export default function App() {
           <span className="font-mono-tabular">{kmLabel} km</span>
           <span aria-hidden="true">·</span>
           <span>
-            {arenaId === 'apex'
-              ? 'Mediterranean Valley Combat'
+            {arenaId === 'glacier'
+              ? 'Crisp Alpine Ice Pass'
               : arenaId === 'canyon'
                 ? 'Road Preview'
                 : arenaId === 'granite'

@@ -14,7 +14,9 @@ import { createStratifiedGranitePBR } from './granitePbrMaps';
 import { buildSanctumTrack } from './sanctumTrackBuilder';
 import { createSanctumSky, SanctumSkyRig } from './sanctumSky';
 import { buildSanctumWorld, SanctumWorldResult } from './sanctumWorldBuilder';
-import { buildApexWorld, ApexWorldResult } from './apexWorldBuilder';
+import { createGlacierSky, GlacierSkyRig } from './glacierSky';
+import { buildGlacierTrack } from './glacierTrackBuilder';
+import { buildGlacierWorld, GlacierWorldResult } from './glacierWorldBuilder';
 import { buildWorldEnvironment, WorldBuildResult } from './worldBuilder';
 import { createSkyAndLighting, DAYLIGHT } from './skyAndLighting';
 import {
@@ -283,7 +285,7 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
     const isCanyon = arenaId === 'canyon';
     const isGranite = arenaId === 'granite';
     const isSanctum = arenaId === 'sanctum';
-    const isApex = arenaId === 'apex';
+    const isGlacier = arenaId === 'glacier';
 
     const isSoftwareGl = detectSoftwareGl();
     const isMobile = detectMobileGpu();
@@ -327,17 +329,17 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
       50,
       width / height,
       0.8,
-      isCanyon || isGranite || isSanctum || isApex ? 14500 : 4200
+      isCanyon || isGranite || isSanctum || isGlacier ? 14500 : 4200
     );
-    // Establishing hero shot framing the full circuit (and horizon planet/moons on Space Canyon, Half Dome on Granite Pass, turquoise lagoon on Sunstone Sanctum, or Mediterranean valley on Apex Valley)
+    // Establishing hero shot framing the full circuit
     const overviewCamPos = isCanyon
       ? new THREE.Vector3(200, 215, 785)
       : isGranite
         ? new THREE.Vector3(-420, 240, 740)
         : isSanctum
           ? new THREE.Vector3(60, 235, 620)
-          : isApex
-            ? new THREE.Vector3(-285, 315, 520)
+          : isGlacier
+            ? new THREE.Vector3(-120, 320, 820)
             : new THREE.Vector3(245 * WORLD_SCALE, 228 * WORLD_SCALE, 388 * WORLD_SCALE);
     const overviewTarget = isCanyon
       ? new THREE.Vector3(40, 56, 60)
@@ -345,8 +347,8 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
         ? new THREE.Vector3(-20, 32, -40)
         : isSanctum
           ? new THREE.Vector3(10, 10, 20)
-          : isApex
-            ? new THREE.Vector3(-8, 12, -190)
+          : isGlacier
+            ? new THREE.Vector3(-10, 42, -30)
             : new THREE.Vector3(-12 * WORLD_SCALE, 18 * WORLD_SCALE, -22 * WORLD_SCALE);
     camera.position.copy(overviewCamPos);
 
@@ -368,12 +370,12 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
     };
     controls.addEventListener('start', onControlStart);
 
-    // Build sky, lighting, procedural textures, active arena track, and world (Aether only; Canyon pass 1 uses full cosmic sky + planet + moons + asteroids)
-    const skyRig = createSkyAndLighting(scene, renderer, isSoftwareGl, isCanyon || isGranite || isSanctum || isApex);
+    // Build sky, lighting, procedural textures, active arena track, and world
+    const skyRig = createSkyAndLighting(scene, renderer, isSoftwareGl, isCanyon || isGranite || isSanctum || isGlacier);
     let canyonSky: CanyonSkyRig | null = null;
     let graniteSky: GraniteSkyRig | null = null;
     let sanctumSky: SanctumSkyRig | null = null;
-    let apexWorld: ApexWorldResult | null = null;
+    let glacierSky: GlacierSkyRig | null = null;
     if (isCanyon) {
       skyRig.skyMesh.visible = false;
       canyonSky = createCanyonSky(renderer, isMobile);
@@ -436,27 +438,37 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
       skyRig.rimLight.intensity = 0.84;
       skyRig.rimLight.position.set(-460, 280, 540);
       renderer.toneMappingExposure = 1.08;
-    } else if (isApex) {
+    } else if (isGlacier) {
       skyRig.skyMesh.visible = false;
-      skyRig.keyLight.intensity = 0;
-      skyRig.hemiLight.intensity = 0;
-      skyRig.rimLight.intensity = 0;
-      renderer.shadowMap.enabled = !isSoftwareGl;
-      renderer.shadowMap.type = isMobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
-      renderer.shadowMap.autoUpdate = false;
-      renderer.shadowMap.needsUpdate = true;
+      glacierSky = createGlacierSky(renderer, isMobile);
+      scene.add(glacierSky.group);
+      scene.fog = glacierSky.fog;
+      scene.background = glacierSky.backgroundColor;
+      if (glacierSky.environment) {
+        scene.environment = glacierSky.environment;
+        scene.environmentIntensity = 0.68;
+      }
+      // Crisp sunlit alpine winter key light matching sky dome solar disc
+      skyRig.keyLight.color.setHex(0xf4f9ff);
+      skyRig.keyLight.intensity = 2.75;
+      skyRig.keyLight.position.set(480, 500, -720);
+      skyRig.hemiLight.color.setHex(0xa6d8fa);
+      skyRig.hemiLight.groundColor.setHex(0x637e9c);
+      skyRig.hemiLight.intensity = 1.48;
+      skyRig.rimLight.color.setHex(0x88e4ff);
+      skyRig.rimLight.intensity = 0.88;
+      skyRig.rimLight.position.set(-460, 260, 560);
+      renderer.toneMappingExposure = 1.07;
     }
 
     // Tight texel-snapped directional road shadows across all arenas (desktop hardware WebGL only)
     const enableKartShadows = !isMobile && !isSoftwareGl;
-    const enableRoadShadows = !isApex && enableKartShadows;
+    const enableRoadShadows = enableKartShadows;
     const shadowSunDir = skyRig.keyLight.position.clone().normalize();
     const SHADOW_EXTENT = 68;
     const SHADOW_MAP_SIZE = 1024;
     const SHADOW_TEXEL_SIZE = (SHADOW_EXTENT * 2) / SHADOW_MAP_SIZE;
-    const APEX_SHADOW_TEXEL_SIZE = (SHADOW_EXTENT * 2) / 2048;
     const _shadowFocus = new THREE.Vector3();
-    let apexShadowWide = true;
     const setShadowCasting = (obj: THREE.Object3D, enabled: boolean) => {
       obj.traverse((child) => {
         if ((child as THREE.Mesh).isMesh) {
@@ -487,11 +499,12 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
     }
 
     const maxAniso = renderer.capabilities.getMaxAnisotropy();
-    const textures = !isCanyon && !isGranite && !isSanctum && !isApex ? createProceduralTextures(renderer) : null;
+    const textures = !isCanyon && !isGranite && !isSanctum && !isGlacier ? createProceduralTextures(renderer) : null;
     const sharedGraniteRockPbr = isGranite ? createStratifiedGranitePBR(maxAniso, 2, 2, 4427) : undefined;
     const graniteTunnelFocus = { x: 0, y: 0, z: 0 };
-    const track = isApex
-      ? null
+
+    const track = isGlacier
+      ? buildGlacierTrack(maxAniso, isMobile)
       : isCanyon
         ? buildCanyonTrack(maxAniso)
         : isGranite
@@ -499,15 +512,13 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
           : isSanctum
             ? buildSanctumTrack(maxAniso, isMobile)
             : buildRaceTrack(textures!);
-    const world: WorldBuildResult | null = isCanyon || isGranite || isSanctum || isApex ? null : buildWorldEnvironment({ isMobile });
+    const world: WorldBuildResult | null = isCanyon || isGranite || isSanctum || isGlacier ? null : buildWorldEnvironment({ isMobile });
     const canyonWorld: CanyonWorldResult | null = isCanyon ? buildCanyonWorld(maxAniso, isMobile) : null;
     const graniteWorld: GraniteWorldResult | null = isGranite
       ? buildGraniteWorld(maxAniso, sharedGraniteRockPbr, isMobile)
       : null;
     const sanctumWorld: SanctumWorldResult | null = isSanctum ? buildSanctumWorld(isMobile, maxAniso) : null;
-    if (isApex) {
-      apexWorld = buildApexWorld(scene, renderer, isSoftwareGl, isMobile);
-    }
+    const glacierWorld: GlacierWorldResult | null = isGlacier ? buildGlacierWorld(isMobile) : null;
 
     if (track) {
       scene.add(track.group);
@@ -524,8 +535,8 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
     if (sanctumWorld) {
       scene.add(sanctumWorld.group);
     }
-    if (apexWorld) {
-      scene.add(apexWorld.group);
+    if (glacierWorld) {
+      scene.add(glacierWorld.group);
     }
 
     const trackMeta = getTrackMetadata(arenaId);
@@ -697,6 +708,9 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
       data: ActiveProjectile;
       mesh: THREE.Group;
       nearMissed?: boolean;
+      worldPos?: THREE.Vector3;
+      worldVel?: THREE.Vector3;
+      worldDir?: THREE.Vector3;
     }
     interface LiveBargeWave {
       data: BargeWave;
@@ -901,11 +915,21 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
       return snaps;
     };
 
-    const spawnProjectile = (data: Omit<ActiveProjectile, 'id'>) => {
+    const _targetWorldPos = new THREE.Vector3();
+    const spawnProjectile = (
+      data: Omit<ActiveProjectile, 'id'>,
+      worldMotion?: { pos: THREE.Vector3; vel: THREE.Vector3; dir: THREE.Vector3 }
+    ) => {
       const full: ActiveProjectile = { ...data, id: nextCombatId++ };
       const mesh = createProjectileVisual(data.kind);
       combatGroup.add(mesh);
-      liveProjectiles.push({ data: full, mesh });
+      liveProjectiles.push({
+        data: full,
+        mesh,
+        worldPos: worldMotion?.pos,
+        worldVel: worldMotion?.vel,
+        worldDir: worldMotion?.dir,
+      });
     };
 
     const _burstPos = new THREE.Vector3();
@@ -1112,29 +1136,48 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
             ownerId,
             t: ((originT + 3.4 / totalLen) % 1 + 1) % 1,
             lateral: originLat,
-            speed: Math.max(90, originSpeed + 36),
+            speed: Math.max(115, originSpeed + 58),
             latSpeed: 0,
             targetId: bestTarget,
-            life: 4.5,
-            maxLife: 4.5,
+            life: 5.5,
+            maxLife: 5.5,
             radiusMeters: 2.8,
           });
           break;
         }
         case 'bolt': {
-          // Blur-style: each press fires one single high-velocity Bolt shot
-          spawnProjectile({
-            kind: 'bolt',
-            ownerId,
-            t: ((originT + 3.3 / totalLen) % 1 + 1) % 1,
-            lateral: originLat,
-            speed: Math.max(112, originSpeed + 54),
-            latSpeed: 0,
-            targetId: null,
-            life: 2.4,
-            maxLife: 2.4,
-            radiusMeters: 2.3,
-          });
+          // Blur-style: fires straight ahead in true 3D world space (no lane-curving or homing)
+          const bf = sampleTrackAt(originT);
+          const headingOff = isPlayer ? driveState.headingOffset : 0;
+          const cosH = Math.cos(headingOff);
+          const sinH = Math.sin(headingOff);
+          const dir = new THREE.Vector3(
+            bf.tangent.x * cosH + bf.binormal.x * sinH,
+            bf.tangent.y * cosH + bf.binormal.y * sinH,
+            bf.tangent.z * cosH + bf.binormal.z * sinH
+          ).normalize();
+          const bLift = getTrackSurfaceOffsetAt(originT, originLat) + 1.15;
+          const pos = new THREE.Vector3(
+            bf.position.x + bf.binormal.x * originLat + bf.normal.x * bLift,
+            bf.position.y + bf.binormal.y * originLat + bf.normal.y * bLift,
+            bf.position.z + bf.binormal.z * originLat + bf.normal.z * bLift
+          ).addScaledVector(dir, 3.4);
+          const boltSpeed = Math.max(118, originSpeed + 60);
+          spawnProjectile(
+            {
+              kind: 'bolt',
+              ownerId,
+              t: ((originT + 3.3 / totalLen) % 1 + 1) % 1,
+              lateral: originLat,
+              speed: boltSpeed,
+              latSpeed: 0,
+              targetId: null,
+              life: 2.2,
+              maxLife: 2.2,
+              radiusMeters: 2.4,
+            },
+            { pos, vel: dir.clone().multiplyScalar(boltSpeed), dir }
+          );
           spawnItemEffect(ownerId, 'bolt', 0.24);
           break;
         }
@@ -1370,15 +1413,15 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
               // Lagoon Causeway & waterfall ramp jump
               waterfall: makeCanyonCam(0.625, 34, 16, -12, 0.688),
             }
-        : isApex
+        : isGlacier
           ? {
               overview: { pos: overviewCamPos, target: overviewTarget },
-              // Climbing Turn 1 hairpin
-              overpass: { pos: new THREE.Vector3(195, 16, 118), target: new THREE.Vector3(255, 6.5, 42) },
-              // Mid-valley S-curves
-              arch: { pos: new THREE.Vector3(285, 86, -80), target: new THREE.Vector3(120, 18, -260) },
-              // High blind North ridge crest overlooking autumn valley
-              waterfall: makeCanyonCam(0.61, 34, 14, -10, 0.68),
+              // East Ice Ridge climb
+              overpass: makeCanyonCam(0.22, 36, 16, -12, 0.29),
+              // Translucent Ice-Crystal Tunnel entrance along the North summit bend
+              arch: makeCanyonCam(0.505, 32, 11, -6, 0.58),
+              // Crevasse Drop plunge
+              waterfall: makeCanyonCam(0.68, 38, 18, 12, 0.76),
             }
           : {
               overview: { pos: overviewCamPos, target: overviewTarget },
@@ -1555,11 +1598,12 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
       canyonSky?.update(simTime);
       graniteSky?.update(simTime);
       sanctumSky?.update(simTime);
+      glacierSky?.update(simTime);
       world?.update(simTime);
       canyonWorld?.update(simTime);
       graniteWorld?.update(simTime);
       sanctumWorld?.update(simTime);
-      apexWorld?.update(simTime, camera);
+      glacierWorld?.update(simTime, mode === 'drive' ? _kartPos : camera.position);
       if (isGranite && !isMobile) {
         const focusSrc = mode === 'drive' ? _kartPos : controls.target;
         graniteTunnelFocus.x = focusSrc.x;
@@ -1578,18 +1622,6 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
         );
         skyRig.keyLight.target.position.copy(_shadowFocus);
         skyRig.keyLight.position.copy(_shadowFocus).addScaledVector(shadowSunDir, 155);
-      } else if (isApex && enableKartShadows && apexWorld) {
-        if (mode === 'drive') {
-          const sx = Math.round(_kartPos.x / APEX_SHADOW_TEXEL_SIZE) * APEX_SHADOW_TEXEL_SIZE;
-          const sz = Math.round(_kartPos.z / APEX_SHADOW_TEXEL_SIZE) * APEX_SHADOW_TEXEL_SIZE;
-          apexWorld.setShadowFocus(sx, sz, SHADOW_EXTENT);
-          renderer.shadowMap.needsUpdate = true;
-          apexShadowWide = false;
-        } else if (!apexShadowWide) {
-          apexWorld.setShadowFocus(0, -185, 620);
-          renderer.shadowMap.needsUpdate = true;
-          apexShadowWide = true;
-        }
       }
 
       // Update pickup respawn timers and animations across ALL camera views
@@ -2294,9 +2326,14 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
             }
           }
 
-          p.t = ((p.t + (p.speed * dt) / totalLen) % 1 + 1) % 1;
-          const projMaxLat = Math.max(2.5, sampleTrackAt(p.t).width * 0.5 - 1.6);
-          p.lateral = Math.max(-projMaxLat, Math.min(projMaxLat, p.lateral + p.latSpeed * dt));
+          const isWorldBolt = Boolean(lp.worldPos && lp.worldVel && lp.worldDir);
+          if (isWorldBolt) {
+            lp.worldPos!.addScaledVector(lp.worldVel!, dt);
+          } else {
+            p.t = ((p.t + (p.speed * dt) / totalLen) % 1 + 1) % 1;
+            const projMaxLat = Math.max(2.5, sampleTrackAt(p.t).width * 0.5 - 1.6);
+            p.lateral = Math.max(-projMaxLat, Math.min(projMaxLat, p.lateral + p.latSpeed * dt));
+          }
 
           // Check armed collisions (mines arm after 0.65s so owner never self-hits)
           let hit = false;
@@ -2306,8 +2343,22 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
             const projAirY = projSurfaceY + (p.kind === 'mine' || p.kind === 'shock' ? 0.08 : 1.15);
             const verticalHitRange = p.kind === 'mine' || p.kind === 'shock' ? 2.6 : 3.4;
             if (p.ownerId !== 'player' && fallTimer === 0 && respawnDropTimer <= 0) {
-              const dPlayer = trackSpaceDistance(p.t, p.lateral, driveState.t, driveState.lateral, totalLen);
-              const playerVertDiff = Math.abs((driveState.airHeight ?? 0) - projAirY);
+              let dPlayer: number;
+              let playerVertDiff: number;
+              if (isWorldBolt) {
+                const plf = sampleTrackAt(driveState.t);
+                const pOff = (driveState.airHeight ?? 0) + 1.1;
+                _targetWorldPos.set(
+                  plf.position.x + plf.binormal.x * driveState.lateral + plf.normal.x * pOff,
+                  plf.position.y + plf.binormal.y * driveState.lateral + plf.normal.y * pOff,
+                  plf.position.z + plf.binormal.z * driveState.lateral + plf.normal.z * pOff
+                );
+                dPlayer = Math.hypot(lp.worldPos!.x - _targetWorldPos.x, lp.worldPos!.z - _targetWorldPos.z);
+                playerVertDiff = Math.abs(lp.worldPos!.y - _targetWorldPos.y);
+              } else {
+                dPlayer = trackSpaceDistance(p.t, p.lateral, driveState.t, driveState.lateral, totalLen);
+                playerVertDiff = Math.abs((driveState.airHeight ?? 0) - projAirY);
+              }
               if (dPlayer <= p.radiusMeters && playerVertDiff <= verticalHitRange) {
                 const label =
                   p.kind === 'shunt'
@@ -2349,8 +2400,22 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
                 ) {
                   continue;
                 }
-                const dAi = trackSpaceDistance(p.t, p.lateral, ent.state.t, ent.state.lateral, totalLen);
-                const aiVertDiff = Math.abs((ent.state.airHeight ?? 0) - projAirY);
+                let dAi: number;
+                let aiVertDiff: number;
+                if (isWorldBolt) {
+                  const af = sampleTrackAt(ent.state.t);
+                  const aOff = (ent.state.airHeight ?? 0) + 1.1;
+                  _targetWorldPos.set(
+                    af.position.x + af.binormal.x * ent.state.lateral + af.normal.x * aOff,
+                    af.position.y + af.binormal.y * ent.state.lateral + af.normal.y * aOff,
+                    af.position.z + af.binormal.z * ent.state.lateral + af.normal.z * aOff
+                  );
+                  dAi = Math.hypot(lp.worldPos!.x - _targetWorldPos.x, lp.worldPos!.z - _targetWorldPos.z);
+                  aiVertDiff = Math.abs(lp.worldPos!.y - _targetWorldPos.y);
+                } else {
+                  dAi = trackSpaceDistance(p.t, p.lateral, ent.state.t, ent.state.lateral, totalLen);
+                  aiVertDiff = Math.abs((ent.state.airHeight ?? 0) - projAirY);
+                }
                 if (dAi <= p.radiusMeters && aiVertDiff <= verticalHitRange) {
                   const outcome = applyHitToAi(ent, p.kind === 'bolt' ? 1 : 2, 0, p.ownerId);
                   if (p.ownerId === 'player') {
@@ -2378,20 +2443,31 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
             continue;
           }
 
-          // Place projectile mesh on spline surface (accounting for split & ramp height)
-          const pf = sampleTrackAt(p.t);
-          const pLift =
-            getTrackSurfaceOffsetAt(p.t, p.lateral) + (p.kind === 'mine' || p.kind === 'shock' ? 0.08 : 1.15);
-          lp.mesh.position.set(
-            pf.position.x + pf.binormal.x * p.lateral + pf.normal.x * pLift,
-            pf.position.y + pf.binormal.y * p.lateral + pf.normal.y * pLift,
-            pf.position.z + pf.binormal.z * p.lateral + pf.normal.z * pLift
-          );
-          _kartUp.set(pf.normal.x, pf.normal.y, pf.normal.z).normalize();
-          _kartFwd.set(pf.tangent.x, pf.tangent.y, pf.tangent.z).normalize();
-          _kartLeft.crossVectors(_kartUp, _kartFwd).normalize();
-          _basisMat.makeBasis(_kartLeft, _kartUp, _kartFwd);
-          lp.mesh.quaternion.setFromRotationMatrix(_basisMat);
+          if (isWorldBolt) {
+            lp.mesh.position.copy(lp.worldPos!);
+            _kartFwd.copy(lp.worldDir!).normalize();
+            _kartUp.set(0, 1, 0);
+            if (Math.abs(_kartFwd.y) > 0.96) _kartUp.set(0, 0, 1);
+            _kartLeft.crossVectors(_kartUp, _kartFwd).normalize();
+            _kartUp.crossVectors(_kartFwd, _kartLeft).normalize();
+            _basisMat.makeBasis(_kartLeft, _kartUp, _kartFwd);
+            lp.mesh.quaternion.setFromRotationMatrix(_basisMat);
+          } else {
+            // Place projectile mesh on spline surface (accounting for split & ramp height)
+            const pf = sampleTrackAt(p.t);
+            const pLift =
+              getTrackSurfaceOffsetAt(p.t, p.lateral) + (p.kind === 'mine' || p.kind === 'shock' ? 0.08 : 1.15);
+            lp.mesh.position.set(
+              pf.position.x + pf.binormal.x * p.lateral + pf.normal.x * pLift,
+              pf.position.y + pf.binormal.y * p.lateral + pf.normal.y * pLift,
+              pf.position.z + pf.binormal.z * p.lateral + pf.normal.z * pLift
+            );
+            _kartUp.set(pf.normal.x, pf.normal.y, pf.normal.z).normalize();
+            _kartFwd.set(pf.tangent.x, pf.tangent.y, pf.tangent.z).normalize();
+            _kartLeft.crossVectors(_kartUp, _kartFwd).normalize();
+            _basisMat.makeBasis(_kartLeft, _kartUp, _kartFwd);
+            lp.mesh.quaternion.setFromRotationMatrix(_basisMat);
+          }
           if (p.kind === 'shunt') {
             const ring = lp.mesh.getObjectByName('shuntRing');
             if (ring) ring.rotation.z = simTime * 7.5 + p.id;
@@ -3656,11 +3732,12 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
       canyonWorld?.dispose();
       graniteWorld?.dispose();
       sanctumWorld?.dispose();
-      apexWorld?.dispose();
+      glacierWorld?.dispose();
       sharedGraniteRockPbr?.dispose();
       canyonSky?.dispose();
       graniteSky?.dispose();
       sanctumSky?.dispose();
+      glacierSky?.dispose();
       kartRig.dispose();
       kartEffects.dispose();
       skyRig.dispose();

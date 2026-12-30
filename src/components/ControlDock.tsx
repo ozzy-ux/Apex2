@@ -26,9 +26,9 @@ function getCameraItems(arenaId: ArenaId): Array<{ id: CameraMode; label: string
     { id: 'drive', label: 'Drive' },
     { id: 'overview', label: 'Overview' },
     { id: 'flythrough', label: 'Flythrough' },
-    { id: 'overpass', label: arenaId === 'canyon' ? 'Helix' : arenaId === 'granite' ? 'Split' : arenaId === 'sanctum' ? 'Aqueduct' : arenaId === 'apex' ? 'Turn 1' : 'Overpass' },
-    { id: 'arch', label: arenaId === 'canyon' ? 'Switch' : arenaId === 'granite' ? 'Switch' : arenaId === 'sanctum' ? 'Ridge' : arenaId === 'apex' ? 'S-Curves' : 'Arch' },
-    { id: 'waterfall', label: arenaId === 'canyon' ? 'Hairpin' : arenaId === 'granite' ? 'Plunge' : arenaId === 'sanctum' ? 'Lagoon' : arenaId === 'apex' ? 'Ridge' : 'Waterfall' },
+    { id: 'overpass', label: arenaId === 'canyon' ? 'Helix' : arenaId === 'granite' ? 'Split' : arenaId === 'sanctum' ? 'Aqueduct' : arenaId === 'glacier' ? 'Ice Ridge' : 'Overpass' },
+    { id: 'arch', label: arenaId === 'canyon' ? 'Switch' : arenaId === 'granite' ? 'Switch' : arenaId === 'sanctum' ? 'Ridge' : arenaId === 'glacier' ? 'Crystal' : 'Arch' },
+    { id: 'waterfall', label: arenaId === 'canyon' ? 'Hairpin' : arenaId === 'granite' ? 'Plunge' : arenaId === 'sanctum' ? 'Lagoon' : arenaId === 'glacier' ? 'Crevasse' : 'Waterfall' },
   ];
 }
 
@@ -114,11 +114,11 @@ export const ControlDock = memo(function ControlDock({
             aria-label="Track arena"
             className="flex shrink-0 items-center gap-0.5 rounded-lg border border-white/12 bg-white/[0.04] p-0.5"
           >
-            {(['apex', 'aether', 'canyon', 'granite', 'sanctum'] as const).map((id) => {
+            {(['glacier', 'aether', 'canyon', 'granite', 'sanctum'] as const).map((id) => {
               const active = arenaId === id;
               const activeCls =
-                id === 'apex'
-                  ? 'bg-emerald-400 text-[#071022]'
+                id === 'glacier'
+                  ? 'bg-sky-300 text-[#071022]'
                   : id === 'canyon'
                     ? 'bg-amber-400 text-[#071022]'
                     : id === 'granite'
@@ -127,8 +127,8 @@ export const ControlDock = memo(function ControlDock({
                         ? 'bg-teal-400 text-[#071022]'
                         : 'bg-cyan-400 text-[#071022]';
               const label =
-                id === 'apex'
-                  ? 'Apex'
+                id === 'glacier'
+                  ? 'Glacier'
                   : id === 'canyon'
                     ? 'Canyon'
                     : id === 'granite'
