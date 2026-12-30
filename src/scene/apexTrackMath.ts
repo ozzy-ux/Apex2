@@ -75,31 +75,31 @@ export const MAIN_CONTROL_POINTS: Vec3[] = [
   { x: 0, y: 2.0, z: 92 },    // Start/Finish anchor area
   { x: 88, y: 2.2, z: 92 },
   { x: 175, y: 3.2, z: 92 },  // Braking zone into T1
-  // Turn 1: sharper climbing left hairpin
-  { x: 256, y: 6.5, z: 76 },
-  { x: 294, y: 11.2, z: 12 },
-  { x: 252, y: 15.8, z: -64 },
+  // Turn 1-2: sweeping climbing left curve (cohesive arcade radius ~55m, aligned with grandstands/pit lane)
+  { x: 268, y: 6.2, z: 85 },
+  { x: 350, y: 10.5, z: 26 },
+  { x: 374, y: 15.2, z: -60 },
   // Turn 2-3: flowing uphill East forest climb
-  { x: 376, y: 20.5, z: -138 },
-  { x: 472, y: 26.8, z: -254 },
-  { x: 418, y: 34.0, z: -388 },
-  { x: 268, y: 37.5, z: -432 },
-  // Turn 4-5: plunging technical mid-valley S-curves
-  { x: 174, y: 28.0, z: -316 },
-  { x: 136, y: 17.5, z: -178 },
-  { x: 26, y: 20.8, z: -186 },
+  { x: 424, y: 20.5, z: -158 },
+  { x: 496, y: 26.8, z: -272 },
+  { x: 446, y: 34.0, z: -404 },
+  { x: 282, y: 37.5, z: -442 },
+  // Turn 4-5: flowing mid-valley S-curves
+  { x: 180, y: 28.0, z: -336 },
+  { x: 120, y: 17.5, z: -206 },
+  { x: 18, y: 20.8, z: -194 },
   // Turn 6-7: steep climb to blind North ridge crest
-  { x: -46, y: 31.5, z: -306 },
-  { x: -146, y: 42.5, z: -428 },
-  { x: -292, y: 46.0, z: -462 },
-  { x: -426, y: 38.5, z: -396 },
-  // Turn 8-9: plunging West autumn-forest drift double-hairpin
-  { x: -478, y: 26.0, z: -268 },
-  { x: -386, y: 18.2, z: -196 },
-  { x: -458, y: 12.2, z: -102 },
-  { x: -418, y: 6.2, z: 16 },
+  { x: -54, y: 31.5, z: -304 },
+  { x: -148, y: 42.5, z: -428 },
+  { x: -298, y: 46.0, z: -464 },
+  { x: -434, y: 38.5, z: -398 },
+  // Turn 8-9: flowing West autumn-forest drift bend
+  { x: -496, y: 26.0, z: -272 },
+  { x: -454, y: 18.2, z: -168 },
+  { x: -478, y: 12.2, z: -62 },
+  { x: -418, y: 6.2, z: 24 },
   // Turn 10: wide valley sweeper onto main straight
-  { x: -312, y: 3.2, z: 76 },
+  { x: -314, y: 3.2, z: 76 },
   { x: -214, y: 2.3, z: 89 },
 ];
 
