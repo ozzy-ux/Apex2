@@ -1,155 +1,757 @@
+/**
+ * Pure 3D closed floating race track spline math (zero DOM/WebGL dependencies).
+ * Scale: 1 world unit = 1 meter. Target circuit length ~3,500 m (full Blur-style circuit).
+ */
+
+import { getCircuitData } from './apexTrackMath';
+
 export interface Vec3 {
   x: number;
   y: number;
   z: number;
 }
 
-export interface TrackSample {
-  /** Normalized position [0, 1) around closed loop */
-  t: number;
-  /** Arc length in meters from start/finish line */
-  s: number;
+export interface TrackFrame {
+  t: number; // normalized [0, 1) arc-length parameter
+  distance: number; // meters from start line
   position: Vec3;
-  /** Unit forward tangent */
-  tangent: Vec3;
-  /** Unit horizontal-ish right vector (cross(tangent, up)) */
-  right: Vec3;
-  /** Unit surface normal (includes banking tilt) */
-  up: Vec3;
-  /** Signed horizontal curvature (rad / m). Positive = turning right (+right) */
-  curvature: number;
-  /** Banking angle in radians (positive tilts left side up, right side down) */
-  bankAngle: number;
-  /** Half width of asphalt road surface in meters */
-  halfWidth: number;
-  /** Lateral offset of optimal rubberized racing line from centerline [-halfWidth, halfWidth] */
-  racingLineOffset: number;
-  /** Braking intensity [0, 1] for darker rubber deposits entering corners */
-  brakingIntensity: number;
-  /** Extra flat terrain runoff shelf width beyond halfWidth on left (-right) side */
-  runoffLeft: number;
-  /** Extra flat terrain runoff shelf width beyond halfWidth on right (+right) side */
-  runoffRight: number;
+  tangent: Vec3; // forward unit vector
+  normal: Vec3; // banked up unit vector
+  binormal: Vec3; // right unit vector (pointing outward to right edge)
+  bankAngle: number; // radians, positive tilts right side down
+  curvature: number; // signed horizontal curvature (rad/m)
+  width: number; // local road width (meters), varies smoothly around circuit
 }
 
-export interface PitSample {
+export interface TrackLandmark {
+  id: string;
+  label: string;
   t: number;
-  s: number;
-  position: Vec3;
-  tangent: Vec3;
-  right: Vec3;
-  up: Vec3;
-  halfWidth: number;
 }
 
-export interface CircuitData {
-  samples: TrackSample[];
-  totalLength: number;
-  pitSamples: PitSample[];
-  pitLength: number;
-  minElevation: number;
-  maxElevation: number;
-  startFinishIndex: number;
-  bounds: {
-    minX: number;
-    maxX: number;
-    minZ: number;
-    maxZ: number;
+export interface TrackMetadata {
+  totalLengthMeters: number;
+  trackWidthMeters: number;
+  minTrackWidthMeters: number;
+  maxTrackWidthMeters: number;
+  minY: number;
+  maxY: number;
+  elevationSpanMeters: number;
+  maxBankDegrees: number;
+  cumulativeTurnDegrees: number;
+  bounds: { min: Vec3; max: Vec3; center: Vec3 };
+  landmarks: TrackLandmark[];
+}
+
+export type ArenaId = 'aether' | 'canyon' | 'granite' | 'sanctum' | 'apex';
+
+export interface TrackGapDef {
+  rampStartT: number;
+  gapStartT: number;
+  gapEndT: number;
+  landEndT: number;
+  rampHeightMeters: number;
+}
+
+export interface TrackSplitDef {
+  startT: number;
+  medianStartT: number;
+  medianEndT: number;
+  endT: number;
+  medianHalfWidth: number;
+  lowerDropMeters: number;
+  upperRiseMeters: number;
+}
+
+export const TRACK_WIDTH = 22; // Nominal reference road width (meters)
+export const TRACK_DECK_THICKNESS = 4.6;
+
+/**
+ * Skybridge Gap Jump definition (shared by geometry builder, drive physics, and AI).
+ * Leading boost pad launches racers off a rising lip straight over the lower underpass chasm.
+ */
+export const TRACK_GAP_JUMP: TrackGapDef = {
+  rampStartT: 0.739,
+  gapStartT: 0.7445,
+  gapEndT: 0.755,
+  landEndT: 0.7605,
+  rampHeightMeters: 2.6,
+} as const;
+
+/**
+ * Variable hybrid width waypoints around the closed loop (cosine-blended).
+ * Wide straights for 6-kart starts & overtaking; narrow tunnel/overpass for adrenaline & speed sensation.
+ */
+const WIDTH_PROFILE: readonly { t: number; width: number }[] = [
+  { t: 0.0, width: 25.0 },   // Grand Start/Finish Citadel Straight
+  { t: 0.085, width: 24.5 }, // Start straight exit
+  { t: 0.145, width: 21.5 }, // Turn 1 / Waterfall Sweep entry
+  { t: 0.24, width: 21.5 },  // Sweeping drift zone
+  { t: 0.305, width: 17.5 }, // Fast S-curves tightening
+  { t: 0.345, width: 17.0 }, // Lower Underpass pinch
+  { t: 0.405, width: 20.5 }, // Canyon hairpin opening for drifts
+  { t: 0.505, width: 21.0 }, // West Spiral Climb
+  { t: 0.555, width: 15.8 }, // Entering Crystal Tunnel
+  { t: 0.62, width: 15.0 },  // Narrow Crystal Arch Tunnel!
+  { t: 0.68, width: 15.4 },  // Crystal Tunnel exit
+  { t: 0.725, width: 15.0 }, // Skybridge Overpass approach
+  { t: 0.765, width: 17.8 }, // Skybridge Gap Jump landing deck (generous touchdown zone!)
+  { t: 0.815, width: 20.5 }, // Downhill return arc opens up
+  { t: 0.89, width: 22.0 },  // Final sunset hairpin drift slingshot
+  { t: 0.945, width: 24.8 }, // Back onto Start/Finish straight
+];
+
+/**
+ * Space Canyon Blind Crest Jump & Landing Drop (Mesa Ridge apex).
+ * Leading boost pad launches racers ~40-58m across a ~30m open chasm onto the downhill chute.
+ */
+export const CANYON_GAP_JUMP: TrackGapDef = {
+  rampStartT: 0.78,
+  gapStartT: 0.7865,
+  gapEndT: 0.796,
+  landEndT: 0.804,
+  rampHeightMeters: 2.8,
+};
+
+const CANYON_WIDTH_PROFILE: readonly { t: number; width: number }[] = [
+  { t: 0.0, width: 22.5 },   // Elevated Launch Straight (compact 6-kart grid)
+  { t: 0.1, width: 21.5 },   // Entering 360° Descending Glass Helix
+  { t: 0.22, width: 18.8 },  // Upper corkscrew spiral (tight banking!)
+  { t: 0.34, width: 17.6 },  // Deep helix plunging over lower deck
+  { t: 0.45, width: 18.0 },  // Exiting corkscrew into valley
+  { t: 0.56, width: 20.5 },  // Fast bottom sweep before hairpins
+  { t: 0.66, width: 16.8 },  // South Cliff Switchback 1 (tight right-to-left whip!)
+  { t: 0.78, width: 16.5 },  // Canyon Wall Switchback 2 (sharp counter-turn!)
+  { t: 0.89, width: 19.5 },  // Final climbing hairpin slingshot
+  { t: 0.96, width: 22.5 },  // Back onto elevated Launch Straight
+];
+
+function evalWidthProfile(profile: readonly { t: number; width: number }[], tInput: number): number {
+  const t = wrapMod(tInput, 1);
+  const n = profile.length;
+  for (let i = 0; i < n; i++) {
+    const a = profile[i];
+    const b = profile[(i + 1) % n];
+    const bT = i + 1 === n ? b.t + 1 : b.t;
+    const tAdj = i + 1 === n && t < a.t ? t + 1 : t;
+    if (tAdj >= a.t && tAdj <= bT) {
+      const span = Math.max(1e-6, bT - a.t);
+      const u = (tAdj - a.t) / span;
+      const s = 0.5 - 0.5 * Math.cos(u * Math.PI);
+      return a.width + (b.width - a.width) * s;
+    }
+  }
+  return TRACK_WIDTH;
+}
+
+export function getTrackWidthAt(tInput: number): number {
+  if (activeArena === 'apex') {
+    return sampleApexFrame(tInput).width;
+  }
+  return evalWidthProfile(getActiveSpec().widthProfile, tInput);
+}
+
+/**
+ * Returns whether normalized parameter `t` lies inside an open deck gap on the active arena.
+ */
+export function isInTrackGap(tInput: number): boolean {
+  const gap = getActiveSpec().gapJump;
+  if (!gap) return false;
+  const t = wrapMod(tInput, 1);
+  return t > gap.gapStartT && t < gap.gapEndT;
+}
+
+/**
+ * Returns the vertical ramp offset (in meters along track normal) for the active arena's jump launch lip.
+ */
+export function getTrackRampOffsetAt(tInput: number): number {
+  const gap = getActiveSpec().gapJump;
+  if (!gap) return 0;
+  const t = wrapMod(tInput, 1);
+  const { rampStartT, gapStartT, rampHeightMeters } = gap;
+  if (t < rampStartT || t > gapStartT) return 0;
+  const u = (t - rampStartT) / (gapStartT - rampStartT);
+  return rampHeightMeters * (u * u * (1.35 - 0.35 * u));
+}
+
+export interface TrackSplitProfile {
+  blend: number; // 0 outside split .. 1 full vertical/horizontal split
+  lowerY: number;
+  upperY: number;
+  medianActive: boolean;
+  medianHalfWidth: number;
+}
+
+function smoothstep01(u: number): number {
+  const c = Math.max(0, Math.min(1, u));
+  return c * c * (3 - 2 * c);
+}
+
+/**
+ * Returns the active split-deck profile at parameter `t`, or null when outside a split sector.
+ */
+export function getTrackSplitProfileAt(tInput: number): TrackSplitProfile | null {
+  const split = getActiveSpec().splitPath;
+  if (!split) return null;
+  const t = wrapMod(tInput, 1);
+  if (t < split.startT || t > split.endT) return null;
+
+  let blend = 1;
+  if (t < split.medianStartT) {
+    blend = smoothstep01((t - split.startT) / Math.max(1e-5, split.medianStartT - split.startT));
+  } else if (t > split.medianEndT) {
+    blend = smoothstep01((split.endT - t) / Math.max(1e-5, split.endT - split.medianEndT));
+  }
+
+  return {
+    blend,
+    lowerY: split.lowerDropMeters * blend,
+    upperY: split.upperRiseMeters * blend,
+    medianActive: t >= split.medianStartT && t <= split.medianEndT,
+    medianHalfWidth: split.medianHalfWidth,
   };
 }
 
 /**
- * Deterministic closed-loop Catmull-Rom spline in 3D.
- * Control points chosen for a Spa / Red Bull Ring inspired European hillside circuit:
- * - Long flat main straight running West -> East (+X) along z = 92
- * - Heavy-braking Turn 1 climbing left hairpin (aligned with existing grandstands/pit lane)
- * - Sweeping East forest climb rising sharply onto a high ridge
- * - Pinched mid-valley S-curves plunging down toward the central meadow
- * - High blind North ridge crest (~46 m peak)
- * - Dramatic West autumn-forest plunging drift double-hairpin back onto the main straight
+ * Returns the vertical deck split offset (m along track normal) for a given (t, lateral).
+ * Left side (lateral < 0) rides the Lower Safe Deck; right side (lateral > 0) climbs the Upper Boost Deck.
  */
-export const MAIN_CONTROL_POINTS: Vec3[] = [
-  // Start / Finish straight (West -> East) — anchored for paddock & grandstands
-  { x: -158, y: 2.0, z: 92 },
-  { x: -62, y: 2.0, z: 92 },
-  { x: 0, y: 2.0, z: 92 },    // Start/Finish anchor area
-  { x: 88, y: 2.2, z: 92 },
-  { x: 175, y: 3.2, z: 92 },  // Braking zone into T1
-  // Turn 1: sharper climbing left hairpin
-  { x: 256, y: 6.5, z: 76 },
-  { x: 294, y: 11.2, z: 12 },
-  { x: 252, y: 15.8, z: -64 },
-  // Turn 2-3: flowing uphill East forest climb
-  { x: 376, y: 20.5, z: -138 },
-  { x: 472, y: 26.8, z: -254 },
-  { x: 418, y: 34.0, z: -388 },
-  { x: 268, y: 37.5, z: -432 },
-  // Turn 4-5: plunging technical mid-valley S-curves
-  { x: 174, y: 28.0, z: -316 },
-  { x: 136, y: 17.5, z: -178 },
-  { x: 26, y: 20.8, z: -186 },
-  // Turn 6-7: steep climb to blind North ridge crest
-  { x: -46, y: 31.5, z: -306 },
-  { x: -146, y: 42.5, z: -428 },
-  { x: -292, y: 46.0, z: -462 },
-  { x: -426, y: 38.5, z: -396 },
-  // Turn 8-9: plunging West autumn-forest drift double-hairpin
-  { x: -478, y: 26.0, z: -268 },
-  { x: -386, y: 18.2, z: -196 },
-  { x: -458, y: 12.2, z: -102 },
-  { x: -418, y: 6.2, z: 16 },
-  // Turn 10: wide valley sweeper onto main straight
-  { x: -312, y: 3.2, z: 76 },
-  { x: -214, y: 2.3, z: 89 },
+export function getTrackSplitOffsetAt(tInput: number, lateral: number): number {
+  const profile = getTrackSplitProfileAt(tInput);
+  if (!profile) return 0;
+  if (profile.medianActive) {
+    return lateral >= 0 ? profile.upperY : profile.lowerY;
+  }
+  // Smooth fork entry/rejoin cross-slope transition between centerline and committed lane
+  const laneSign = Math.max(-1, Math.min(1, lateral / 3.2));
+  const w = laneSign * 0.5 + 0.5;
+  return profile.lowerY + (profile.upperY - profile.lowerY) * w;
+}
+
+/**
+ * Combined vertical road surface offset (ramp jump lip + high/low split deck elevation).
+ */
+export function getTrackSurfaceOffsetAt(tInput: number, lateral: number): number {
+  return getTrackRampOffsetAt(tInput) + getTrackSplitOffsetAt(tInput, lateral);
+}
+
+export function getLateralBounds(width: number): { halfWidth: number; maxLateral: number; fallOffLateral: number } {
+  const halfWidth = width * 0.5;
+  return {
+    halfWidth,
+    maxLateral: halfWidth - 1.75,
+    fallOffLateral: halfWidth + 0.85,
+  };
+}
+
+/**
+ * Returns which edge has a solid stone retaining wall (-1 left, +1 right, 0 none).
+ * Only Granite Pass uses asymmetric carved mountain inner walls (outside the split fork).
+ */
+export function getInnerWallSideAt(tInput: number): -1 | 0 | 1 {
+  if (activeArena !== 'granite') return 0;
+  const t = wrapMod(tInput, 1);
+  const split = getActiveSpec().splitPath;
+  if (split && t >= split.startT && t <= split.endT) return 0;
+  const f = sampleTrackAt(t);
+  return Math.abs(f.curvature) > 0.004 ? (f.curvature > 0 ? 1 : -1) : -1;
+}
+
+/**
+ * Returns true when a kart's tires ride on Granite Pass's sandy-ochre gravel shoulder
+ * outside the painted white edge lines (|lateral| > ~76% of road half-width).
+ */
+export function isGravelShoulderAt(tInput: number, lateral: number): boolean {
+  if (activeArena !== 'granite') return false;
+  const f = sampleTrackAt(tInput);
+  const halfW = f.width * 0.5;
+  return Math.abs(lateral) > halfW * 0.76;
+}
+
+/**
+ * Returns true on Sunstone Sanctum's narrow unfenced open-edge sections
+ * (Canopy Ridge sky-bridge and Lagoon Causeway), where ring-out drops are active.
+ */
+export function isSanctumLagoonCausewayAt(tInput: number): boolean {
+  if (activeArena !== 'sanctum') return false;
+  const t = wrapMod(tInput, 1);
+  return (t >= 0.42 && t <= 0.49) || (t >= 0.56 && t <= 0.76);
+}
+
+/**
+ * Returns true on Sunstone Sanctum sections guarded on both sides by temple ruin walls
+ * and painted stone curbs (everything outside the open Lagoon Causeway & gap jump).
+ */
+export function isSanctumGuardedWallAt(tInput: number): boolean {
+  if (activeArena === 'apex') return true;
+  if (activeArena !== 'sanctum') return false;
+  const t = wrapMod(tInput, 1);
+  if (isInTrackGap(t)) return false;
+  return !isSanctumLagoonCausewayAt(t);
+}
+
+export interface BoostPadDef {
+  id: string;
+  t: number; // center arc-length parameter [0, 1)
+  lengthMeters: number;
+  lateralCenter: number; // offset from centerline (m), + = right
+  widthMeters: number;
+}
+
+/**
+ * Strategic arcade boost pads shared by physics collision and 3D ribbon rendering.
+ */
+export const BOOST_PADS: readonly BoostPadDef[] = [
+  { id: 'pad_underpass', t: 0.34, lengthMeters: 24, lateralCenter: 0, widthMeters: 7.4 },
+  { id: 'pad_spiral_exit', t: 0.515, lengthMeters: 22, lateralCenter: 3.0, widthMeters: 6.8 },
+  { id: 'pad_tunnel_out', t: 0.655, lengthMeters: 22, lateralCenter: 0, widthMeters: 6.6 },
+  { id: 'pad_overpass', t: 0.734, lengthMeters: 24, lateralCenter: 0, widthMeters: 7.6 },
+  { id: 'pad_final', t: 0.962, lengthMeters: 24, lateralCenter: 0, widthMeters: 7.8 },
 ];
 
-export const PIT_CONTROL_POINTS: Vec3[] = [
-  { x: -144, y: 1.96, z: 82.9 },
-  { x: -112, y: 2.00, z: 73.6 },
-  { x: -80, y: 2.02, z: 68.5 },
-  { x: -22, y: 2.02, z: 68.0 },
-  { x: 48, y: 2.04, z: 68.0 },
-  { x: 94, y: 2.16, z: 69.2 },
-  { x: 122, y: 2.42, z: 76.0 },
-  { x: 154, y: 2.74, z: 83.2 },
+/**
+ * Hand-crafted control loop forming a scenic figure-8 sky circuit with sweeping
+ * S-curves, banked hairpins, dramatic elevation drops, and a high-clearance overpass.
+ * Coordinates in meters. Scaled uniformly via WORLD_SCALE to total ~3,500 m.
+ */
+const CONTROL_POINTS: readonly Vec3[] = [
+  // Start / Finish Citadel Straight (heading +X along Z = 130)
+  { x: -120, y: 26, z: 145 },
+  { x: 0, y: 26, z: 145 },
+  { x: 130, y: 24, z: 142 },
+
+  // Turn 1: Wide sweeping right-hand descent past East Waterfall Island
+  { x: 255, y: 12, z: 112 },
+  { x: 325, y: -4, z: 22 },
+  { x: 295, y: -14, z: -88 },
+
+  // Sector 1: Fast rhythmic S-curves weaving between spire islands
+  { x: 200, y: -18, z: -158 },
+  { x: 105, y: -12, z: -115 },
+  { x: 38, y: -4, z: -18 }, // LOWER PASS under the skybridge overpass!
+
+  // Plunging canyon hairpin behind the central crystal sanctum
+  { x: -20, y: -6, z: 68 },
+  { x: -95, y: -16, z: 45 },
+  { x: -190, y: -22, z: -28 },
+  { x: -285, y: -12, z: -115 },
+
+  // West Spiral Climb toward Crystal Arch Ridge
+  { x: -335, y: 12, z: -215 },
+  { x: -255, y: 40, z: -290 },
+  { x: -130, y: 62, z: -275 },
+
+  // High Ridge Crystal Tunnel Bend
+  { x: -15, y: 74, z: -210 },
+  { x: 52, y: 70, z: -118 },
+  { x: 40, y: 50, z: -18 }, // UPPER SKYBRIDGE OVERPASS (+54m above lower deck!)
+
+  // Dramatic downhill sweeping left return arc
+  { x: -18, y: 38, z: 72 },
+  { x: -118, y: 34, z: 10 },
+  { x: -220, y: 42, z: 68 },
+
+  // Final sunset hairpin slingshot back onto the Start/Finish straight (widened to prevent inner-edge pinch)
+  { x: -316, y: 40, z: 168 },
+  { x: -268, y: 32, z: 226 },
+  { x: -202, y: 28, z: 182 },
 ];
 
-function clamp(v: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, v));
+export const CANYON_BOOST_PADS: readonly BoostPadDef[] = [
+  { id: 'canyon_pad_launch', t: 0.088, lengthMeters: 22, lateralCenter: 0, widthMeters: 7.4 },
+  { id: 'canyon_pad_helix_mid', t: 0.265, lengthMeters: 20, lateralCenter: 2.5, widthMeters: 6.8 },
+  { id: 'canyon_pad_helix_exit', t: 0.47, lengthMeters: 22, lateralCenter: 0, widthMeters: 7.2 },
+  { id: 'canyon_pad_switch_mid', t: 0.68, lengthMeters: 18, lateralCenter: 0, widthMeters: 6.4 },
+  { id: 'canyon_pad_final', t: 0.942, lengthMeters: 22, lateralCenter: 0, widthMeters: 7.4 },
+];
+
+/**
+ * Arena #2 ("Space Canyon"): Tight Technical Corkscrew & Switchback Glass Canyon (~2.5 km).
+ * Completely distinct driving skill from Aether Circuit (no figure-8, no chasm jump):
+ * - Elevated launch straight -> true 360° descending glass helix corkscrew (stacked 100m+ vertically!)
+ * - Balanced LEFT/RIGHT alpine switchback hairpins demanding late braking & Tier-1/Tier-2 drift chains
+ * - See-through tinted glass road with flush open edges (zero fake fences)
+ */
+const CANYON_CONTROL_POINTS: readonly Vec3[] = [
+  // Launch straight (+X along z=130, y=54)
+  { x: -85, y: 54, z: 130 },
+  { x: 0, y: 54, z: 130 },
+  { x: 95, y: 54, z: 130 },
+
+  // 360° Descending Glass Helix Corkscrew (LEFT-handed plunging spiral, zero collision!)
+  { x: 200, y: 46, z: 85 },
+  { x: 235, y: 26, z: -8 },
+  { x: 188, y: 4, z: -92 },
+  { x: 96, y: -18, z: -92 },
+  { x: 54, y: -38, z: -8 },
+  { x: 95, y: -54, z: 76 },
+
+  // Bottom exit whipping RIGHT into balanced South Cliff Switchbacks!
+  { x: 215, y: -58, z: 95 },
+  { x: 314, y: -58, z: 162 },
+  { x: 280, y: -52, z: 258 },
+  { x: 155, y: -42, z: 274 },
+  { x: 32, y: -26, z: 218 },
+  { x: -85, y: -10, z: 270 },
+  { x: -212, y: 6, z: 222 },
+  { x: -264, y: 28, z: 145 },
+  { x: -232, y: 46, z: 108 },
+  { x: -162, y: 52, z: 124 },
+];
+
+// Uniform world scale multiplier relative to the base ~2.12 km layout (~3.50 km target circuit)
+export const WORLD_SCALE = 1.65;
+
+// Scale factor tuned so the closed circuit length lands right around 3,500 m (Blur length)
+const SCALE_XZ = 0.78 * WORLD_SCALE;
+const SCALE_Y = 0.92 * WORLD_SCALE;
+
+// Scale factor tuned so Space Canyon lands right around ~2,500 m (compact technical corkscrew!)
+const CANYON_SCALE_XZ = 1.31;
+const CANYON_SCALE_Y = 1.20;
+
+/**
+ * Granite Pass Split-Route Fork (Outer Cliff Overlook vs. Inner Rock Tunnel):
+ * - Left lane (lateral < 0) dips gently (-3.2 m) through a safe carved granite tunnel.
+ * - Right lane (lateral > 0) climbs (+4.8 m) onto an open cliff overlook lined with chained boost pads.
+ */
+export const GRANITE_SPLIT_PATH: TrackSplitDef = {
+  startT: 0.415,
+  medianStartT: 0.438,
+  medianEndT: 0.562,
+  endT: 0.585,
+  medianHalfWidth: 1.55,
+  lowerDropMeters: -3.2,
+  upperRiseMeters: 4.8,
+};
+
+const GRANITE_WIDTH_PROFILE: readonly { t: number; width: number }[] = [
+  { t: 0.0, width: 24.0 },    // Vista Straight (6-kart launch grid staring straight at Half Dome)
+  { t: 0.09, width: 23.0 },   // End of Vista Straight
+  { t: 0.145, width: 17.5 },  // Entering uphill switchbacks
+  { t: 0.21, width: 15.6 },   // Tight Switchback 1
+  { t: 0.285, width: 16.0 },  // Tight Switchback 2
+  { t: 0.355, width: 16.8 },  // Switchback 3 cresting toward fork
+  { t: 0.41, width: 23.2 },   // Widening for clean Split Fork entry
+  { t: 0.445, width: 24.8 },  // Split Fork dual deck (~10.8 m per lane!)
+  { t: 0.555, width: 24.8 },  // Split Fork exit
+  { t: 0.59, width: 22.8 },   // Rejoin apron before plunge
+  { t: 0.65, width: 18.6 },   // Summit Plunge downhill sweeper
+  { t: 0.74, width: 17.8 },   // Fast downhill valley carve
+  { t: 0.815, width: 16.4 },  // Lower Hairpin 1
+  { t: 0.895, width: 19.6 },  // Final Hairpin drift slingshot
+  { t: 0.955, width: 23.8 },  // Opening back onto Vista Straight
+];
+
+const GRANITE_BOOST_PADS: readonly BoostPadDef[] = [
+  { id: 'granite_pad_vista', t: 0.072, lengthMeters: 22, lateralCenter: 0, widthMeters: 7.4 },
+  { id: 'granite_pad_sw_exit', t: 0.335, lengthMeters: 18, lateralCenter: 0, widthMeters: 6.2 },
+  // Chained high-risk / high-reward boost pads on the RIGHT (elevated open cliff overlook!)
+  { id: 'granite_pad_cliff_1', t: 0.468, lengthMeters: 20, lateralCenter: 7.4, widthMeters: 5.8 },
+  { id: 'granite_pad_cliff_2', t: 0.512, lengthMeters: 20, lateralCenter: 7.4, widthMeters: 5.8 },
+  { id: 'granite_pad_cliff_3', t: 0.548, lengthMeters: 18, lateralCenter: 7.4, widthMeters: 5.6 },
+  { id: 'granite_pad_plunge', t: 0.675, lengthMeters: 22, lateralCenter: 0, widthMeters: 6.8 },
+  { id: 'granite_pad_final', t: 0.938, lengthMeters: 22, lateralCenter: 0, widthMeters: 7.4 },
+];
+
+/**
+ * Arena #3 ("Granite Pass"): Golden-hour alpine mountain pass (~3.0 km).
+ * - Vista Straight aimed directly toward a giant faceted Half Dome monolith (-Z).
+ * - Tight climbing pine switchbacks -> Split Fork (carved rock tunnel vs. elevated cliff boost deck).
+ * - Steep ~150 m Summit Plunge downhill -> double hairpin slingshot back onto the vista.
+ */
+const GRANITE_CONTROL_POINTS: readonly Vec3[] = [
+  // Sector 1: Vista Straight heading straight North (-Z) toward Half Dome
+  { x: -240, y: 24, z: 165 },
+  { x: -240, y: 24, z: 10 },
+  { x: -240, y: 26, z: -155 },
+
+  // Sector 2: Uphill Switchbacks (climbing left-right touge hairpins)
+  { x: -195, y: 36, z: -285 },
+  { x: -85, y: 50, z: -265 },
+  { x: -62, y: 60, z: -145 },
+  { x: 52, y: 72, z: -120 },
+  { x: 88, y: 84, z: -260 },
+  { x: 215, y: 94, z: -295 },
+
+  // Sector 3: High Ridge Split Fork (long sweeping straight-ish ridge along +Z)
+  { x: 305, y: 96, z: -190 },
+  { x: 315, y: 96, z: -30 },
+  { x: 302, y: 94, z: 135 },
+
+  // Sector 4: Summit Plunge (dramatic downhill sweepers dropping ~146 m!)
+  { x: 255, y: 74, z: 270 },
+  { x: 130, y: 32, z: 330 },
+  { x: -10, y: -16, z: 295 },
+  { x: -105, y: -46, z: 195 },
+
+  // Sector 5: Final Sweeping Hairpin climbing cleanly back onto Vista Straight
+  { x: -225, y: -48, z: 295 },
+  { x: -355, y: -22, z: 365 },
+  { x: -410, y: 6, z: 285 },
+  { x: -355, y: 20, z: 205 },
+  { x: -268, y: 24, z: 210 },
+];
+
+const GRANITE_SCALE_XZ = 1.12;
+const GRANITE_SCALE_Y = 1.08;
+
+/**
+ * Sunstone Sanctum — lush sunlit ancient temple circuit wrapping a central turquoise lagoon:
+ * wide guarded Sun Gate Plaza -> Aqueduct Curves -> Canopy Ridge -> Open Lagoon Causeway
+ * with waterfall stone-ramp jump -> Totem Switchbacks & downhill dive to finish.
+ */
+const SANCTUM_CONTROL_POINTS: readonly Vec3[] = [
+  // Sector 1: Wide Sun Gate Plaza start straight (south bank of lagoon, heading +X)
+  { x: -135, y: 12, z: 272 },
+  { x: 0, y: 6, z: 272 },
+  { x: 148, y: 10, z: 262 },
+  // Sector 2: Aqueduct Curves climbing dramatically along mossy east cliff walls
+  { x: 278, y: 32, z: 205 },
+  { x: 342, y: 58, z: 92 },
+  { x: 305, y: 78, z: -32 },
+  { x: 344, y: 92, z: -158 },
+  // Sector 3: High Temple Canopy Ridge cresting far above the turquoise lagoon
+  { x: 248, y: 100, z: -278 },
+  { x: 98, y: 96, z: -312 },
+  { x: -50, y: 74, z: -268 },
+  { x: -195, y: 42, z: -275 },
+  // Sector 4: Sweeping plunge into the open Lagoon Causeway + waterfall gap jump
+  { x: -265, y: 6, z: -162 },
+  { x: -178, y: -12, z: -52 },
+  { x: -52, y: -14, z: -18 },
+  { x: 74, y: -14, z: 18 },
+  { x: 162, y: -8, z: 88 },
+  // Sector 5: Wide-flowing Totem Switchbacks climbing back to Sun Gate Plaza
+  { x: 84, y: 10, z: 166 },
+  { x: -96, y: 30, z: 132 },
+  { x: -262, y: 44, z: 168 },
+  { x: -245, y: 26, z: 252 },
+];
+
+const SANCTUM_SCALE_XZ = 1.05;
+const SANCTUM_SCALE_Y = 1.0;
+
+const SANCTUM_WIDTH_PROFILE: readonly { t: number; width: number }[] = [
+  { t: 0.0, width: 25.0 },
+  { t: 0.1, width: 24.0 },
+  { t: 0.22, width: 21.8 },
+  { t: 0.36, width: 20.6 },
+  { t: 0.4, width: 19.6 },
+  // Open-edge Canopy Ridge bridge (no fences — thrilling high-altitude line!)
+  { t: 0.425, width: 13.8 },
+  { t: 0.455, width: 13.6 },
+  { t: 0.485, width: 13.8 },
+  { t: 0.51, width: 19.8 },
+  { t: 0.54, width: 19.4 },
+  // Open-edge Lagoon Causeway & Waterfall Jump (no fences — tight yet readable!)
+  { t: 0.575, width: 13.8 },
+  { t: 0.645, width: 13.4 },
+  { t: 0.676, width: 13.6 },
+  { t: 0.7, width: 14.6 },
+  { t: 0.74, width: 13.8 },
+  { t: 0.775, width: 19.4 },
+  { t: 0.88, width: 21.8 },
+  { t: 1.0, width: 25.0 },
+];
+
+const SANCTUM_GAP_JUMP: TrackGapDef = {
+  rampStartT: 0.654,
+  gapStartT: 0.676,
+  gapEndT: 0.686,
+  landEndT: 0.706,
+  rampHeightMeters: 3.4,
+};
+
+const SANCTUM_BOOST_PADS: readonly BoostPadDef[] = [
+  { id: 'sanctum_pad_launch', t: 0.072, lengthMeters: 22, lateralCenter: 0, widthMeters: 7.4 },
+  { id: 'sanctum_pad_aqueduct', t: 0.24, lengthMeters: 20, lateralCenter: -2.2, widthMeters: 6.8 },
+  { id: 'sanctum_pad_ridge', t: 0.452, lengthMeters: 20, lateralCenter: 0, widthMeters: 5.4 },
+  { id: 'sanctum_pad_jump_prep', t: 0.642, lengthMeters: 24, lateralCenter: 0, widthMeters: 5.8 },
+  { id: 'sanctum_pad_totem', t: 0.835, lengthMeters: 20, lateralCenter: 0, widthMeters: 6.8 },
+  { id: 'sanctum_pad_final', t: 0.948, lengthMeters: 22, lateralCenter: 0, widthMeters: 7.6 },
+];
+
+export const SANCTUM_LAGOON_WATER_Y = -20;
+
+interface ArenaTrackSpec {
+  id: ArenaId;
+  name: string;
+  scaledPoints: readonly Vec3[];
+  widthProfile: readonly { t: number; width: number }[];
+  boostPads: readonly BoostPadDef[];
+  gapJump: TrackGapDef | null;
+  splitPath: TrackSplitDef | null;
+  maxBankDeg: number;
+  bankScale: number;
+  relaxPasses: number;
+  buildLandmarks: (findClosestT: (target: Vec3) => number) => TrackLandmark[];
 }
 
-function smoothstep(edge0: number, edge1: number, x: number): number {
-  const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
-  return t * t * (3 - 2 * t);
+const ARENA_SPECS: Record<ArenaId, ArenaTrackSpec> = {
+  aether: {
+    id: 'aether',
+    name: 'Aether Circuit',
+    scaledPoints: CONTROL_POINTS.map((p) => ({
+      x: p.x * SCALE_XZ,
+      y: p.y * SCALE_Y,
+      z: p.z * SCALE_XZ,
+    })),
+    widthProfile: WIDTH_PROFILE,
+    boostPads: BOOST_PADS,
+    gapJump: TRACK_GAP_JUMP,
+    splitPath: null,
+    maxBankDeg: 38,
+    bankScale: 40 * WORLD_SCALE,
+    relaxPasses: 260,
+    buildLandmarks: (findClosestT) => [
+      { id: 'start', label: 'Start Gate', t: 0.04 },
+      { id: 'falls', label: 'Waterfall Sweep', t: findClosestT({ x: 325 * SCALE_XZ, y: -4 * SCALE_Y, z: 22 * SCALE_XZ }) },
+      { id: 'overpass_low', label: 'Lower Underpass', t: findClosestT({ x: 38 * SCALE_XZ, y: -4 * SCALE_Y, z: -18 * SCALE_XZ }) },
+      { id: 'crystal_arch', label: 'Crystal Arch', t: findClosestT({ x: -130 * SCALE_XZ, y: 62 * SCALE_Y, z: -275 * SCALE_XZ }) },
+      { id: 'overpass_high', label: 'Skybridge Overpass', t: findClosestT({ x: 40 * SCALE_XZ, y: 50 * SCALE_Y, z: -18 * SCALE_XZ }) },
+    ],
+  },
+  canyon: {
+    id: 'canyon',
+    name: 'Space Canyon',
+    scaledPoints: CANYON_CONTROL_POINTS.map((p) => ({
+      x: p.x * CANYON_SCALE_XZ,
+      y: p.y * CANYON_SCALE_Y,
+      z: p.z * CANYON_SCALE_XZ,
+    })),
+    widthProfile: CANYON_WIDTH_PROFILE,
+    boostPads: CANYON_BOOST_PADS,
+    gapJump: null,
+    splitPath: null,
+    maxBankDeg: 40,
+    bankScale: 48 * WORLD_SCALE,
+    relaxPasses: 145,
+    buildLandmarks: (findClosestT) => [
+      { id: 'start', label: 'Launch Straight', t: 0.04 },
+      { id: 'helix', label: 'Glass Corkscrew', t: findClosestT({ x: 188 * CANYON_SCALE_XZ, y: 4 * CANYON_SCALE_Y, z: -92 * CANYON_SCALE_XZ }) },
+      { id: 'valley', label: 'Helix Exit', t: findClosestT({ x: 314 * CANYON_SCALE_XZ, y: -58 * CANYON_SCALE_Y, z: 162 * CANYON_SCALE_XZ }) },
+      { id: 'switchback', label: 'Switchbacks', t: findClosestT({ x: 32 * CANYON_SCALE_XZ, y: -26 * CANYON_SCALE_Y, z: 218 * CANYON_SCALE_XZ }) },
+      { id: 'hairpin', label: 'Final Hairpin', t: findClosestT({ x: -264 * CANYON_SCALE_XZ, y: 28 * CANYON_SCALE_Y, z: 145 * CANYON_SCALE_XZ }) },
+    ],
+  },
+  granite: {
+    id: 'granite',
+    name: 'Granite Pass',
+    scaledPoints: GRANITE_CONTROL_POINTS.map((p) => ({
+      x: p.x * GRANITE_SCALE_XZ,
+      y: p.y * GRANITE_SCALE_Y,
+      z: p.z * GRANITE_SCALE_XZ,
+    })),
+    widthProfile: GRANITE_WIDTH_PROFILE,
+    boostPads: GRANITE_BOOST_PADS,
+    gapJump: null,
+    splitPath: GRANITE_SPLIT_PATH,
+    maxBankDeg: 30,
+    bankScale: 42 * WORLD_SCALE,
+    relaxPasses: 140,
+    buildLandmarks: (findClosestT) => [
+      { id: 'start', label: 'Vista Straight', t: 0.04 },
+      { id: 'switchback', label: 'Switchbacks', t: findClosestT({ x: -62 * GRANITE_SCALE_XZ, y: 60 * GRANITE_SCALE_Y, z: -145 * GRANITE_SCALE_XZ }) },
+      { id: 'split', label: 'Split Ridge', t: findClosestT({ x: 315 * GRANITE_SCALE_XZ, y: 96 * GRANITE_SCALE_Y, z: -30 * GRANITE_SCALE_XZ }) },
+      { id: 'plunge', label: 'Summit Plunge', t: findClosestT({ x: 130 * GRANITE_SCALE_XZ, y: 32 * GRANITE_SCALE_Y, z: 330 * GRANITE_SCALE_XZ }) },
+      { id: 'hairpin', label: 'Final Hairpin', t: findClosestT({ x: -345 * GRANITE_SCALE_XZ, y: -32 * GRANITE_SCALE_Y, z: 305 * GRANITE_SCALE_XZ }) },
+    ],
+  },
+  sanctum: {
+    id: 'sanctum',
+    name: 'Sunstone Sanctum',
+    scaledPoints: SANCTUM_CONTROL_POINTS.map((p) => ({
+      x: p.x * SANCTUM_SCALE_XZ,
+      y: p.y * SANCTUM_SCALE_Y,
+      z: p.z * SANCTUM_SCALE_XZ,
+    })),
+    widthProfile: SANCTUM_WIDTH_PROFILE,
+    boostPads: SANCTUM_BOOST_PADS,
+    gapJump: SANCTUM_GAP_JUMP,
+    splitPath: null,
+    maxBankDeg: 33,
+    bankScale: 42 * WORLD_SCALE,
+    relaxPasses: 150,
+    buildLandmarks: (findClosestT) => [
+      { id: 'start', label: 'Sun Gate', t: 0.04 },
+      { id: 'aqueduct', label: 'Aqueduct', t: findClosestT({ x: 342 * SANCTUM_SCALE_XZ, y: 58 * SANCTUM_SCALE_Y, z: 92 * SANCTUM_SCALE_XZ }) },
+      { id: 'ridge', label: 'Canopy Ridge', t: findClosestT({ x: 98 * SANCTUM_SCALE_XZ, y: 96 * SANCTUM_SCALE_Y, z: -312 * SANCTUM_SCALE_XZ }) },
+      { id: 'lagoon', label: 'Lagoon Jump', t: 0.665 },
+      { id: 'switchback', label: 'Totem Turns', t: findClosestT({ x: -120 * SANCTUM_SCALE_XZ, y: 32 * SANCTUM_SCALE_Y, z: 138 * SANCTUM_SCALE_XZ }) },
+    ],
+  },
+  apex: {
+    id: 'apex',
+    name: 'Apex Valley',
+    scaledPoints: [],
+    widthProfile: [{ t: 0, width: 19.5 }],
+    boostPads: [
+      { id: 'apex_pad_launch', t: 0.072, lengthMeters: 20, lateralCenter: 0, widthMeters: 6.4 },
+      { id: 'apex_pad_t1_exit', t: 0.195, lengthMeters: 18, lateralCenter: -1.5, widthMeters: 5.8 },
+      { id: 'apex_pad_east_climb', t: 0.315, lengthMeters: 20, lateralCenter: 0, widthMeters: 5.8 },
+      { id: 'apex_pad_scurve_exit', t: 0.495, lengthMeters: 18, lateralCenter: 0, widthMeters: 5.4 },
+      { id: 'apex_pad_ridge_crest', t: 0.645, lengthMeters: 18, lateralCenter: 0, widthMeters: 5.6 },
+      { id: 'apex_pad_final', t: 0.945, lengthMeters: 22, lateralCenter: 0, widthMeters: 6.6 },
+    ],
+    gapJump: null,
+    splitPath: null,
+    maxBankDeg: 12,
+    bankScale: 42,
+    relaxPasses: 0,
+    buildLandmarks: () => [
+      { id: 'start', label: 'Start Grid', t: 0.04 },
+      { id: 'turn1', label: 'Turn 1 Hairpin', t: 0.145 },
+      { id: 'scurves', label: 'Mid-Valley S', t: 0.455 },
+      { id: 'ridge', label: 'North Ridge', t: 0.635 },
+      { id: 'hairpin', label: 'Autumn Hairpin', t: 0.805 },
+    ],
+  },
+};
+
+let activeArena: ArenaId = 'aether';
+
+function getActiveSpec(): ArenaTrackSpec {
+  return ARENA_SPECS[activeArena];
 }
 
-function lerp(a: number, b: number, t: number): number {
-  return a + (b - a) * t;
+export function getActiveArena(): ArenaId {
+  return activeArena;
 }
 
-function vecSub(a: Vec3, b: Vec3): Vec3 {
-  return { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z };
+export function setActiveArena(id: ArenaId): void {
+  activeArena = id;
 }
 
-function vecAdd(a: Vec3, b: Vec3): Vec3 {
+export function getActiveBoostPads(): readonly BoostPadDef[] {
+  return getActiveSpec().boostPads;
+}
+
+export function getActiveTrackGap(): TrackGapDef | null {
+  return getActiveSpec().gapJump;
+}
+
+export function getActiveTrackSplit(): TrackSplitDef | null {
+  return getActiveSpec().splitPath;
+}
+
+export function getArenaDisplayName(id: ArenaId = activeArena): string {
+  return ARENA_SPECS[id].name;
+}
+
+function vAdd(a: Vec3, b: Vec3): Vec3 {
   return { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z };
 }
 
-function vecScale(v: Vec3, s: number): Vec3 {
-  return { x: v.x * s, y: v.y * s, z: v.z * s };
+function vSub(a: Vec3, b: Vec3): Vec3 {
+  return { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z };
 }
 
-function vecLen(v: Vec3): number {
-  return Math.hypot(v.x, v.y, v.z);
+function vScale(a: Vec3, s: number): Vec3 {
+  return { x: a.x * s, y: a.y * s, z: a.z * s };
 }
 
-function vecNorm(v: Vec3): Vec3 {
-  const len = vecLen(v);
-  if (len < 1e-8) return { x: 0, y: 1, z: 0 };
-  return { x: v.x / len, y: v.y / len, z: v.z / len };
-}
-
-function vecCross(a: Vec3, b: Vec3): Vec3 {
+function vCross(a: Vec3, b: Vec3): Vec3 {
   return {
     x: a.y * b.z - a.z * b.y,
     y: a.z * b.x - a.x * b.z,
@@ -157,548 +759,527 @@ function vecCross(a: Vec3, b: Vec3): Vec3 {
   };
 }
 
+function vLen(a: Vec3): number {
+  return Math.sqrt(a.x * a.x + a.y * a.y + a.z * a.z);
+}
+
+function vNorm(a: Vec3): Vec3 {
+  const len = vLen(a);
+  if (len < 1e-8) return { x: 0, y: 1, z: 0 };
+  return { x: a.x / len, y: a.y / len, z: a.z / len };
+}
+
+function vDist(a: Vec3, b: Vec3): number {
+  return vLen(vSub(a, b));
+}
+
+function wrapMod(n: number, m: number): number {
+  return ((n % m) + m) % m;
+}
+
 /**
- * Centripetal-like Catmull-Rom interpolation (alpha = 0.5 feel via tensioned tangents)
- * for smooth non-looping or closed loops with zero overshoot kinks.
+ * True centripetal Catmull-Rom evaluation (alpha = 0.5).
+ * Prevents cusps, loops, and bulges when control points are unevenly spaced.
  */
-function evalCatmullRomSegment(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: number): Vec3 {
-  const t2 = t * t;
-  const t3 = t2 * t;
-  const m1x = 0.5 * (p2.x - p0.x);
-  const m1y = 0.5 * (p2.y - p0.y);
-  const m1z = 0.5 * (p2.z - p0.z);
-  const m2x = 0.5 * (p3.x - p1.x);
-  const m2y = 0.5 * (p3.y - p1.y);
-  const m2z = 0.5 * (p3.z - p1.z);
+function centripetalCatmullRom(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, u: number): Vec3 {
+  const tj = (ti: number, a: Vec3, b: Vec3) => ti + Math.pow(Math.max(vDist(a, b), 1e-4), 0.5);
+  const t0 = 0;
+  const t1 = tj(t0, p0, p1);
+  const t2 = tj(t1, p1, p2);
+  const t3 = tj(t2, p2, p3);
+  const t = t1 + (t2 - t1) * u;
 
-  const h00 = 2 * t3 - 3 * t2 + 1;
-  const h10 = t3 - 2 * t2 + t;
-  const h01 = -2 * t3 + 3 * t2;
-  const h11 = t3 - t2;
-
-  return {
-    x: h00 * p1.x + h10 * m1x + h01 * p2.x + h11 * m2x,
-    y: h00 * p1.y + h10 * m1y + h01 * p2.y + h11 * m2y,
-    z: h00 * p1.z + h10 * m1z + h01 * p2.z + h11 * m2z,
-  };
-}
-
-export function sampleClosedSpline(points: Vec3[], t: number): Vec3 {
-  const n = points.length;
-  const wrapped = ((t % 1) + 1) % 1;
-  const scaled = wrapped * n;
-  const i = Math.floor(scaled) % n;
-  const localT = scaled - Math.floor(scaled);
-  const p0 = points[(i - 1 + n) % n];
-  const p1 = points[i];
-  const p2 = points[(i + 1) % n];
-  const p3 = points[(i + 2) % n];
-  return evalCatmullRomSegment(p0, p1, p2, p3, localT);
-}
-
-export function sampleOpenSpline(points: Vec3[], t: number): Vec3 {
-  const n = points.length;
-  const clamped = clamp(t, 0, 1);
-  const scaled = clamped * (n - 1);
-  const i = Math.min(Math.floor(scaled), n - 2);
-  const localT = scaled - i;
-  const p1 = points[i];
-  const p2 = points[i + 1];
-  const p0 = i > 0 ? points[i - 1] : vecAdd(p1, vecSub(p1, p2));
-  const p3 = i + 2 < n ? points[i + 2] : vecAdd(p2, vecSub(p2, p1));
-  return evalCatmullRomSegment(p0, p1, p2, p3, localT);
-}
-
-/** Deterministic 2D hash for noise */
-function hash2(ix: number, iz: number): number {
-  let n = Math.imul(ix, 374761393) + Math.imul(iz, 668265263);
-  n = (n ^ (n >>> 13)) >>> 0;
-  n = Math.imul(n, 1274126177) >>> 0;
-  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
-}
-
-export function valueNoise2D(x: number, z: number): number {
-  const ix = Math.floor(x);
-  const iz = Math.floor(z);
-  const fx = x - ix;
-  const fz = z - iz;
-  const ux = fx * fx * (3 - 2 * fx);
-  const uz = fz * fz * (3 - 2 * fz);
-
-  const a = hash2(ix, iz);
-  const b = hash2(ix + 1, iz);
-  const c = hash2(ix, iz + 1);
-  const d = hash2(ix + 1, iz + 1);
-
-  return lerp(lerp(a, b, ux), lerp(c, d, ux), uz);
-}
-
-export function fbm2D(x: number, z: number, octaves = 4): number {
-  let sum = 0;
-  let amp = 0.5;
-  let freq = 1;
-  let norm = 0;
-  for (let i = 0; i < octaves; i++) {
-    sum += valueNoise2D(x * freq, z * freq) * amp;
-    norm += amp;
-    amp *= 0.5;
-    freq *= 2.03;
-  }
-  return sum / norm;
-}
-
-let cachedCircuit: CircuitData | null = null;
-
-export function buildCircuitData(sampleCount = 780, pitSampleCount = 90): CircuitData {
-  // First pass: dense oversampling for near-exact arc-length parameterization
-  const denseN = sampleCount * 4;
-  const densePts: Vec3[] = [];
-  const denseArc: number[] = [0];
-  let totalLength = 0;
-
-  for (let i = 0; i < denseN; i++) {
-    const p = sampleClosedSpline(MAIN_CONTROL_POINTS, i / denseN);
-    densePts.push(p);
-    if (i > 0) {
-      totalLength += vecLen(vecSub(p, densePts[i - 1]));
-      denseArc.push(totalLength);
-    }
-  }
-  totalLength += vecLen(vecSub(densePts[0], densePts[denseN - 1]));
-
-  // Resample uniformly by arc length
-  const rawPositions: Vec3[] = [];
-  let cursor = 0;
-  for (let i = 0; i < sampleCount; i++) {
-    const targetS = (i / sampleCount) * totalLength;
-    while (cursor < denseN - 1 && denseArc[cursor + 1] < targetS) {
-      cursor++;
-    }
-    const nextIdx = (cursor + 1) % denseN;
-    const s0 = denseArc[cursor];
-    const s1 = nextIdx === 0 ? totalLength : denseArc[nextIdx];
-    const frac = s1 > s0 ? clamp((targetS - s0) / (s1 - s0), 0, 1) : 0;
-    const p0 = densePts[cursor];
-    const p1 = densePts[nextIdx];
-    rawPositions.push({
-      x: lerp(p0.x, p1.x, frac),
-      y: lerp(p0.y, p1.y, frac),
-      z: lerp(p0.z, p1.z, frac),
-    });
-  }
-
-  // Compute tangents & signed horizontal curvature
-  const rawCurvature: number[] = [];
-  const ds = totalLength / sampleCount;
-  for (let i = 0; i < sampleCount; i++) {
-    const prev = rawPositions[(i - 1 + sampleCount) % sampleCount];
-    const curr = rawPositions[i];
-    const next = rawPositions[(i + 1) % sampleCount];
-    const d1 = vecNorm({ x: curr.x - prev.x, y: 0, z: curr.z - prev.z });
-    const d2 = vecNorm({ x: next.x - curr.x, y: 0, z: next.z - curr.z });
-    const crossY = d1.z * d2.x - d1.x * d2.z; // positive => turning LEFT (-right) in right-handed Y-up
-    const dot = clamp(d1.x * d2.x + d1.z * d2.z, -1, 1);
-    const angle = Math.atan2(crossY, dot);
-    rawCurvature.push(angle / ds);
-  }
-
-  // Smooth curvature over wide window for natural banking & racing line
-  const smoothCurv = new Array<number>(sampleCount).fill(0);
-  const wideCurv = new Array<number>(sampleCount).fill(0);
-  for (let i = 0; i < sampleCount; i++) {
-    let sum = 0;
-    let wsum = 0;
-    for (let k = -6; k <= 6; k++) {
-      const w = 1 - Math.abs(k) / 7;
-      sum += rawCurvature[(i + k + sampleCount) % sampleCount] * w;
-      wsum += w;
-    }
-    smoothCurv[i] = sum / wsum;
-
-    // Wider look-ahead for racing line sweeping outside -> apex -> outside
-    let s2 = 0;
-    let w2 = 0;
-    for (let k = -18; k <= 18; k++) {
-      const w = Math.exp(-(k * k) / (2 * 9 * 9));
-      s2 += rawCurvature[(i + k + sampleCount) % sampleCount] * w;
-      w2 += w;
-    }
-    wideCurv[i] = s2 / w2;
-  }
-
-  // Compute braking zones (sharp jump in curvature ahead along driving direction)
-  const braking = new Array<number>(sampleCount).fill(0);
-  for (let i = 0; i < sampleCount; i++) {
-    let aheadMax = 0;
-    for (let k = 3; k <= 24; k++) {
-      aheadMax = Math.max(aheadMax, Math.abs(smoothCurv[(i + k) % sampleCount]));
-    }
-    const localAbs = Math.abs(smoothCurv[i]);
-    const approach = clamp((aheadMax - localAbs * 0.65) * 48, 0, 1);
-    const cornerPeak = clamp((localAbs - 0.008) * 35, 0, 1) * 0.65;
-    braking[i] = clamp(Math.max(approach, cornerPeak), 0, 1);
-  }
-
-  // Build final TrackSample list
-  const worldUp: Vec3 = { x: 0, y: 1, z: 0 };
-  const samples: TrackSample[] = [];
-  let minElevation = Infinity;
-  let maxElevation = -Infinity;
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minZ = Infinity;
-  let maxZ = -Infinity;
-  let startFinishIndex = 0;
-  let bestSFDist = Infinity;
-
-  for (let i = 0; i < sampleCount; i++) {
-    const prev = rawPositions[(i - 1 + sampleCount) % sampleCount];
-    const pos = rawPositions[i];
-    const next = rawPositions[(i + 1) % sampleCount];
-
-    const tangent = vecNorm(vecSub(next, prev));
-    const flatRight = vecNorm(vecCross(tangent, worldUp));
-
-    const curv = smoothCurv[i];
-    // Dramatic motorsport banking (~12° peak): tilt OUTSIDE edge UP on high-speed sweepers & hairpins
-    const bankAngle = clamp(curv * 6.8, -0.21, 0.21);
-    const cosB = Math.cos(bankAngle);
-    const sinB = Math.sin(bankAngle);
-
-    // Rotate flatRight and up around tangent by bankAngle
-    const right: Vec3 = {
-      x: flatRight.x * cosB,
-      y: sinB,
-      z: flatRight.z * cosB,
+  const lerpP = (a: Vec3, b: Vec3, ta: number, tb: number): Vec3 => {
+    const span = tb - ta;
+    const w = Math.abs(span) < 1e-6 ? 0 : (t - ta) / span;
+    return {
+      x: a.x + (b.x - a.x) * w,
+      y: a.y + (b.y - a.y) * w,
+      z: a.z + (b.z - a.z) * w,
     };
-    const up = vecNorm(vecCross(right, tangent));
-
-    // Variable *Blur*-style width: wide battleground main straight (~19.6 m),
-    // smoothly pinching to ~13.8-14.5 m in technical S-curves & over the blind crest,
-    // and flaring wider (+1.6 m) through hard hairpins to reward big drifts.
-    const sCurvePinch =
-      smoothstep(-390, -300, pos.z) *
-      smoothstep(-115, -180, pos.z) *
-      smoothstep(-20, 40, pos.x) *
-      smoothstep(235, 165, pos.x);
-    const crestPinch =
-      smoothstep(-260, -345, pos.z) *
-      smoothstep(140, 20, pos.x) *
-      smoothstep(-470, -370, pos.x);
-    const pinchFactor = clamp(Math.max(sCurvePinch, crestPinch * 0.88), 0, 1);
-    const baseHalfWidth = lerp(9.7, 6.85, pinchFactor);
-    const hairpinFlare = clamp((Math.abs(curv) - 0.011) * 58, 0, 1.05);
-    const mainStraightAnchor = smoothstep(55, 84, pos.z) * smoothstep(225, 165, Math.abs(pos.x));
-    const halfWidth = clamp(
-      lerp(baseHalfWidth + hairpinFlare, 9.75, mainStraightAnchor),
-      6.75,
-      10.4
-    );
-
-    // Curvature > 0 (turning LEFT) => inside apex is -right; curvature < 0 (turning RIGHT) => apex is +right
-    const apexPull = clamp(-curv * 240, -1, 1);
-    const entryDrift = clamp(wideCurv[i] * 140, -1, 1);
-    const rawOffset = lerp(entryDrift * (halfWidth - 2.4), apexPull * (halfWidth - 2.05), 0.72);
-    const racingLineOffset = clamp(rawOffset, -(halfWidth - 1.9), halfWidth - 1.9);
-
-    minElevation = Math.min(minElevation, pos.y);
-    maxElevation = Math.max(maxElevation, pos.y);
-    minX = Math.min(minX, pos.x);
-    maxX = Math.max(maxX, pos.x);
-    minZ = Math.min(minZ, pos.z);
-    maxZ = Math.max(maxZ, pos.z);
-
-    // Locate Start/Finish closest to x = 22 on main straight (z > 70)
-    if (pos.z > 70) {
-      const dist = Math.abs(pos.x - 22);
-      if (dist < bestSFDist) {
-        bestSFDist = dist;
-        startFinishIndex = i;
-      }
-    }
-
-    samples.push({
-      t: i / sampleCount,
-      s: i * ds,
-      position: pos,
-      tangent,
-      right,
-      up,
-      curvature: curv,
-      bankAngle,
-      halfWidth,
-      racingLineOffset,
-      brakingIntensity: braking[i],
-      runoffLeft: 0,
-      runoffRight: 0,
-    });
-  }
-
-  // Re-index samples so index 0 is right at the Start/Finish line
-  const rotated: TrackSample[] = [];
-  for (let i = 0; i < sampleCount; i++) {
-    const src = samples[(i + startFinishIndex) % sampleCount];
-    rotated.push({
-      ...src,
-      t: i / sampleCount,
-      s: i * ds,
-    });
-  }
-
-  // Outer-corner runoff shelves are kept at 0 now that gravel traps & tire walls are removed,
-  // allowing natural hillside grass and woodland verges to flow right up to the track shoulder.
-
-  // Build pit lane samples and smoothly conform BOTH junctions to exact main track surface elevation
-  const pitRaw: Vec3[] = [];
-  for (let i = 0; i < pitSampleCount; i++) {
-    pitRaw.push(sampleOpenSpline(PIT_CONTROL_POINTS, i / (pitSampleCount - 1)));
-  }
-
-  // Helper to locate exact nearest main track left-edge Y without building full circuit yet
-  const findNearestMainSurfaceY = (px: number, pz: number): number => {
-    let bestD2 = Infinity;
-    let bestSample = rotated[0];
-    for (let k = 0; k < rotated.length; k++) {
-      const sp = rotated[k].position;
-      const d2 = (px - sp.x) * (px - sp.x) + (pz - sp.z) * (pz - sp.z);
-      if (d2 < bestD2) {
-        bestD2 = d2;
-        bestSample = rotated[k];
-      }
-    }
-    const dx = px - bestSample.position.x;
-    const dz = pz - bestSample.position.z;
-    const lat = clamp(dx * bestSample.right.x + dz * bestSample.right.z, -bestSample.halfWidth, bestSample.halfWidth);
-    return bestSample.position.y + lat * Math.sin(bestSample.bankAngle);
   };
 
-  // Conform entry (t in [0, 0.24]) and exit (t in [0.76, 1.0]) exactly to main road height
-  const entryTargetY = findNearestMainSurfaceY(pitRaw[0].x, pitRaw[0].z);
-  const exitTargetY = findNearestMainSurfaceY(pitRaw[pitSampleCount - 1].x, pitRaw[pitSampleCount - 1].z);
-  const entryDelta = entryTargetY - pitRaw[0].y;
-  const exitDelta = exitTargetY - pitRaw[pitSampleCount - 1].y;
-  for (let i = 0; i < pitSampleCount; i++) {
-    const t = i / (pitSampleCount - 1);
-    const wEntry = 1 - smoothstep(0.0, 0.24, t);
-    const wExit = smoothstep(0.76, 1.0, t);
-    pitRaw[i].y += entryDelta * wEntry + exitDelta * wExit;
+  const A1 = lerpP(p0, p1, t0, t1);
+  const A2 = lerpP(p1, p2, t1, t2);
+  const A3 = lerpP(p2, p3, t2, t3);
+  const B1 = lerpP(A1, A2, t0, t2);
+  const B2 = lerpP(A2, A3, t1, t3);
+  return lerpP(B1, B2, t1, t2);
+}
+
+function evalControlCurve(pts: readonly Vec3[], u: number): Vec3 {
+  const n = pts.length;
+  const wrapped = wrapMod(u, 1) * n;
+  const seg = Math.floor(wrapped) % n;
+  const localT = wrapped - Math.floor(wrapped);
+  const p0 = pts[wrapMod(seg - 1, n)];
+  const p1 = pts[seg];
+  const p2 = pts[wrapMod(seg + 1, n)];
+  const p3 = pts[wrapMod(seg + 2, n)];
+  return centripetalCatmullRom(p0, p1, p2, p3, localT);
+}
+
+const SMOOTH_RING_SAMPLES = 720;
+const ARC_SAMPLES = 2880;
+
+function evalSmoothedRing(ring: readonly Vec3[], u: number): Vec3 {
+  const n = ring.length;
+  const wrapped = wrapMod(u, 1) * n;
+  const seg = Math.floor(wrapped) % n;
+  const localT = wrapped - Math.floor(wrapped);
+  return centripetalCatmullRom(
+    ring[wrapMod(seg - 1, n)],
+    ring[seg],
+    ring[wrapMod(seg + 1, n)],
+    ring[wrapMod(seg + 2, n)],
+    localT
+  );
+}
+
+interface TrackCache {
+  smoothedRing: Vec3[];
+  arcLengths: number[];
+  totalLength: number;
+  bankAngles: number[];
+  curvatures: number[];
+  metadata: TrackMetadata;
+}
+
+const cachedTracks: Partial<Record<ArenaId, TrackCache>> = {};
+
+function buildTrackCache(spec: ArenaTrackSpec): TrackCache {
+  // Sample closed centripetal spline and apply gentle closed Laplacian relaxation
+  // so tight corners open cleanly with zero cusps, bumps, or folded shoulders.
+  let ring: Vec3[] = Array.from({ length: SMOOTH_RING_SAMPLES }, (_, i) =>
+    evalControlCurve(spec.scaledPoints, i / SMOOTH_RING_SAMPLES)
+  );
+  for (let pass = 0; pass < spec.relaxPasses; pass++) {
+    const next: Vec3[] = new Array(SMOOTH_RING_SAMPLES);
+    for (let i = 0; i < SMOOTH_RING_SAMPLES; i++) {
+      const p = ring[wrapMod(i - 1, SMOOTH_RING_SAMPLES)];
+      const c = ring[i];
+      const q = ring[wrapMod(i + 1, SMOOTH_RING_SAMPLES)];
+      next[i] = {
+        x: c.x * 0.5 + (p.x + q.x) * 0.25,
+        y: c.y * 0.5 + (p.y + q.y) * 0.25,
+        z: c.z * 0.5 + (p.z + q.z) * 0.25,
+      };
+    }
+    ring = next;
   }
 
-  let pitLength = 0;
-  const pitSamples: PitSample[] = [];
-  for (let i = 0; i < pitSampleCount; i++) {
-    const pos = pitRaw[i];
-    if (i > 0) pitLength += vecLen(vecSub(pos, pitRaw[i - 1]));
-    const prev = pitRaw[Math.max(0, i - 1)];
-    const next = pitRaw[Math.min(pitSampleCount - 1, i + 1)];
-    const tangent = vecNorm(vecSub(next, prev));
-    const right = vecNorm(vecCross(tangent, worldUp));
-    const up = vecNorm(vecCross(right, tangent));
-    const t = i / (pitSampleCount - 1);
-    // Gently taper pit lane width at entry/exit tips so merge wedge sits flush alongside main asphalt
-    const entryFlare = smoothstep(0.0, 0.14, t);
-    const exitFlare = 1 - smoothstep(0.86, 1.0, t);
-    const halfWidth = lerp(2.6, 4.4, Math.min(entryFlare, exitFlare));
-    pitSamples.push({
-      t,
-      s: pitLength,
-      position: pos,
-      tangent,
-      right,
-      up,
-      halfWidth,
-    });
+  const arcLengths: number[] = new Array(ARC_SAMPLES + 1);
+  arcLengths[0] = 0;
+  let prevPt = evalSmoothedRing(ring, 0);
+  for (let i = 1; i <= ARC_SAMPLES; i++) {
+    const p = evalSmoothedRing(ring, i / ARC_SAMPLES);
+    arcLengths[i] = arcLengths[i - 1] + vDist(prevPt, p);
+    prevPt = p;
   }
+
+  const totalLength = arcLengths[ARC_SAMPLES];
+
+  // Sample evenly by arc length for silky curvature & banking computation
+  const N = 720;
+  const evenPts: Vec3[] = [];
+  for (let i = 0; i < N; i++) {
+    const targetDist = (i / N) * totalLength;
+    const u = distToRawU(targetDist, arcLengths);
+    evenPts.push(evalSmoothedRing(ring, u));
+  }
+
+  const rawCurvature = new Array<number>(N).fill(0);
+  let cumulativeTurnRad = 0;
+
+  for (let i = 0; i < N; i++) {
+    const prev = evenPts[wrapMod(i - 3, N)];
+    const curr = evenPts[i];
+    const next = evenPts[wrapMod(i + 3, N)];
+
+    const d1x = curr.x - prev.x;
+    const d1z = curr.z - prev.z;
+    const d2x = next.x - curr.x;
+    const d2z = next.z - curr.z;
+    const l1 = Math.hypot(d1x, d1z) || 1;
+    const l2 = Math.hypot(d2x, d2z) || 1;
+    const n1x = d1x / l1;
+    const n1z = d1z / l1;
+    const n2x = d2x / l2;
+    const n2z = d2z / l2;
+
+    const crossY = n1x * n2z - n1z * n2x; // >0 turns right (+Z from +X)
+    const dot = Math.max(-1, Math.min(1, n1x * n2x + n1z * n2z));
+    const angle = Math.atan2(crossY, dot);
+    const ds = (l1 + l2) * 0.5;
+    rawCurvature[i] = angle / Math.max(ds, 1e-4);
+
+    // Count cumulative turn using single-step angle
+    const pA = evenPts[wrapMod(i - 1, N)];
+    const pB = curr;
+    const pC = evenPts[wrapMod(i + 1, N)];
+    const a1 = Math.atan2(pB.z - pA.z, pB.x - pA.x);
+    const a2 = Math.atan2(pC.z - pB.z, pC.x - pB.x);
+    let da = a2 - a1;
+    while (da > Math.PI) da -= Math.PI * 2;
+    while (da < -Math.PI) da += Math.PI * 2;
+    cumulativeTurnRad += Math.abs(da);
+  }
+
+  // Wide dual-pass curvature smoothing -> silky steep arcade banking
+  const MAX_BANK_RAD = (spec.maxBankDeg * Math.PI) / 180;
+  const smoothBank = new Array<number>(N).fill(0);
+  const windowA = 20;
+  for (let i = 0; i < N; i++) {
+    let sum = 0;
+    for (let k = -windowA; k <= windowA; k++) {
+      sum += rawCurvature[wrapMod(i + k, N)];
+    }
+    const avgK = sum / (windowA * 2 + 1);
+    smoothBank[i] = Math.max(-MAX_BANK_RAD, Math.min(MAX_BANK_RAD, avgK * spec.bankScale));
+  }
+
+  const bankAngles = new Array<number>(N).fill(0);
+  const windowB = 18;
+  for (let i = 0; i < N; i++) {
+    let sum = 0;
+    for (let k = -windowB; k <= windowB; k++) {
+      sum += smoothBank[wrapMod(i + k, N)];
+    }
+    bankAngles[i] = sum / (windowB * 2 + 1);
+  }
+
+  // Compute bounds and stats
+  let minX = Infinity,
+    minY = Infinity,
+    minZ = Infinity;
+  let maxX = -Infinity,
+    maxY = -Infinity,
+    maxZ = -Infinity;
+  let maxAbsBank = 0;
+
+  for (let i = 0; i < N; i++) {
+    const p = evenPts[i];
+    if (p.x < minX) minX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.z < minZ) minZ = p.z;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y > maxY) maxY = p.y;
+    if (p.z > maxZ) maxZ = p.z;
+    maxAbsBank = Math.max(maxAbsBank, Math.abs(bankAngles[i]));
+  }
+
+  // Find landmark t values based on proximity to signature points
+  const findClosestT = (target: Vec3): number => {
+    let bestI = 0;
+    let bestD = Infinity;
+    for (let i = 0; i < N; i++) {
+      const d = vDist(evenPts[i], target);
+      if (d < bestD) {
+        bestD = d;
+        bestI = i;
+      }
+    }
+    return bestI / N;
+  };
+
+  let minW = Infinity;
+  let maxW = -Infinity;
+  for (let i = 0; i < N; i++) {
+    const w = evalWidthProfile(spec.widthProfile, i / N);
+    if (w < minW) minW = w;
+    if (w > maxW) maxW = w;
+  }
+
+  const metadata: TrackMetadata = {
+    totalLengthMeters: totalLength,
+    trackWidthMeters: TRACK_WIDTH,
+    minTrackWidthMeters: minW,
+    maxTrackWidthMeters: maxW,
+    minY,
+    maxY,
+    elevationSpanMeters: maxY - minY,
+    maxBankDegrees: (maxAbsBank * 180) / Math.PI,
+    cumulativeTurnDegrees: (cumulativeTurnRad * 180) / Math.PI,
+    bounds: {
+      min: { x: minX, y: minY, z: minZ },
+      max: { x: maxX, y: maxY, z: maxZ },
+      center: {
+        x: (minX + maxX) * 0.5,
+        y: (minY + maxY) * 0.5,
+        z: (minZ + maxZ) * 0.5,
+      },
+    },
+    landmarks: spec.buildLandmarks(findClosestT),
+  };
 
   return {
-    samples: rotated,
+    smoothedRing: ring,
+    arcLengths,
     totalLength,
-    pitSamples,
-    pitLength,
-    minElevation,
-    maxElevation,
-    startFinishIndex: 0,
-    bounds: { minX, maxX, minZ, maxZ },
+    bankAngles,
+    curvatures: rawCurvature,
+    metadata,
   };
 }
 
-export function getCircuitData(): CircuitData {
-  if (!cachedCircuit) {
-    cachedCircuit = buildCircuitData();
+function distToRawU(targetDist: number, arcLengths: number[]): number {
+  const total = arcLengths[ARC_SAMPLES];
+  const d = wrapMod(targetDist, total);
+  let lo = 0;
+  let hi = ARC_SAMPLES;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (arcLengths[mid] < d) lo = mid + 1;
+    else hi = mid;
   }
-  return cachedCircuit;
+  const idx = Math.max(1, lo);
+  const d0 = arcLengths[idx - 1];
+  const d1 = arcLengths[idx];
+  const f = d1 > d0 ? (d - d0) / (d1 - d0) : 0;
+  return (idx - 1 + f) / ARC_SAMPLES;
 }
 
-export interface NearestTrackResult {
-  distance: number;
-  signedOffset: number;
-  sample: TrackSample;
-  roadY: number;
-  index: number;
+export function getTrackCache(id: ArenaId = activeArena): TrackCache {
+  let cache = cachedTracks[id];
+  if (!cache) {
+    cache = buildTrackCache(ARENA_SPECS[id]);
+    cachedTracks[id] = cache;
+  }
+  return cache;
+}
+
+const APEX_FINISH_T_OFFSET = 0.04;
+let cachedApexMetadata: TrackMetadata | null = null;
+let cachedApexCurvatures: number[] | null = null;
+
+function getApexSmoothedCurvatures(): number[] {
+  if (cachedApexCurvatures) return cachedApexCurvatures;
+  const { samples } = getCircuitData();
+  const n = samples.length;
+  // Negate to match Racing sign convention, then apply gentle circular Gaussian smoothing
+  // (removes sharp GT hairpin spikes that don't match the other 4 scaled/relaxed arenas)
+  const raw = samples.map((s) => -s.curvature);
+  let cur = raw;
+  const passes = 6;
+  for (let p = 0; p < passes; p++) {
+    const next = new Array<number>(n);
+    for (let i = 0; i < n; i++) {
+      const prev = cur[(i - 1 + n) % n];
+      const self = cur[i];
+      const nxt = cur[(i + 1) % n];
+      next[i] = prev * 0.25 + self * 0.5 + nxt * 0.25;
+    }
+    cur = next;
+  }
+  // Calibrate peak curvature to match Aether/Canyon/Granite/Sanctum (~0.023–0.030 max)
+  const APEX_CURV_SCALE = 0.68;
+  const APEX_CURV_CLAMP = 0.0255;
+  cachedApexCurvatures = cur.map((c) => Math.max(-APEX_CURV_CLAMP, Math.min(APEX_CURV_CLAMP, c * APEX_CURV_SCALE)));
+  return cachedApexCurvatures;
+}
+
+function lerpVec3(a: Vec3, b: Vec3, u: number): Vec3 {
+  return {
+    x: a.x + (b.x - a.x) * u,
+    y: a.y + (b.y - a.y) * u,
+    z: a.z + (b.z - a.z) * u,
+  };
+}
+
+function sampleApexFrame(tInput: number): TrackFrame {
+  const circuit = getCircuitData();
+  const { samples, totalLength } = circuit;
+  const n = samples.length;
+  const curvatures = getApexSmoothedCurvatures();
+  const t = wrapMod(tInput, 1);
+  // Shift so FINISH_T (0.04) sits exactly at Apex Valley's Start/Finish gantry (sample 0)
+  const apexT = wrapMod(t - APEX_FINISH_T_OFFSET, 1);
+  const fIdx = apexT * n;
+  const i0 = Math.floor(fIdx) % n;
+  const i1 = (i0 + 1) % n;
+  const frac = fIdx - Math.floor(fIdx);
+  const a = samples[i0];
+  const b = samples[i1];
+
+  const position = lerpVec3(a.position, b.position, frac);
+  const tangent = vNorm(lerpVec3(a.tangent, b.tangent, frac));
+  // Apex right vector aligns with Racing binormal; re-orthogonalize after linear interpolation
+  const rawNormal = vNorm(lerpVec3(a.up, b.up, frac));
+  const binormal = vNorm(vCross(tangent, rawNormal));
+  const normal = vNorm(vCross(binormal, tangent));
+  const bankAngle = -(a.bankAngle + (b.bankAngle - a.bankAngle) * frac);
+  const curvature = curvatures[i0] + (curvatures[i1] - curvatures[i0]) * frac;
+  const width = (a.halfWidth + (b.halfWidth - a.halfWidth) * frac) * 2;
+
+  return {
+    t,
+    distance: t * totalLength,
+    position,
+    tangent,
+    normal,
+    binormal,
+    bankAngle,
+    curvature,
+    width,
+  };
+}
+
+function getApexMetadata(): TrackMetadata {
+  if (cachedApexMetadata) return cachedApexMetadata;
+  const circuit = getCircuitData();
+  let minW = Infinity;
+  let maxW = -Infinity;
+  let sumW = 0;
+  let maxBank = 0;
+  let cumTurn = 0;
+  for (let i = 0; i < circuit.samples.length; i++) {
+    const s = circuit.samples[i];
+    const w = s.halfWidth * 2;
+    if (w < minW) minW = w;
+    if (w > maxW) maxW = w;
+    sumW += w;
+    const bankDeg = Math.abs((s.bankAngle * 180) / Math.PI);
+    if (bankDeg > maxBank) maxBank = bankDeg;
+    const ds = circuit.totalLength / circuit.samples.length;
+    cumTurn += Math.abs(s.curvature) * ds;
+  }
+  const { minX, maxX, minZ, maxZ } = circuit.bounds;
+  cachedApexMetadata = {
+    totalLengthMeters: circuit.totalLength,
+    trackWidthMeters: sumW / Math.max(1, circuit.samples.length),
+    minTrackWidthMeters: minW,
+    maxTrackWidthMeters: maxW,
+    minY: circuit.minElevation,
+    maxY: circuit.maxElevation,
+    elevationSpanMeters: circuit.maxElevation - circuit.minElevation,
+    maxBankDegrees: maxBank,
+    cumulativeTurnDegrees: (cumTurn * 180) / Math.PI,
+    bounds: {
+      min: { x: minX, y: circuit.minElevation, z: minZ },
+      max: { x: maxX, y: circuit.maxElevation, z: maxZ },
+      center: {
+        x: (minX + maxX) * 0.5,
+        y: (circuit.minElevation + circuit.maxElevation) * 0.5,
+        z: (minZ + maxZ) * 0.5,
+      },
+    },
+    landmarks: ARENA_SPECS.apex.buildLandmarks(() => 0.04),
+  };
+  return cachedApexMetadata;
+}
+
+export function getTrackMetadata(id: ArenaId = activeArena): TrackMetadata {
+  if (id === 'apex') return getApexMetadata();
+  return getTrackCache(id).metadata;
+}
+
+export function sampleTrackAt(tInput: number): TrackFrame {
+  if (activeArena === 'apex') {
+    return sampleApexFrame(tInput);
+  }
+  const cache = getTrackCache();
+  const t = wrapMod(tInput, 1);
+  const distance = t * cache.totalLength;
+  const u = distToRawU(distance, cache.arcLengths);
+  const position = evalSmoothedRing(cache.smoothedRing, u);
+
+  const eps = 1 / 1440;
+  const pPrev = evalSmoothedRing(cache.smoothedRing, u - eps);
+  const pNext = evalSmoothedRing(cache.smoothedRing, u + eps);
+  const tangent = vNorm(vSub(pNext, pPrev));
+
+  const worldUp: Vec3 = { x: 0, y: 1, z: 0 };
+  const flatRight = vNorm(vCross(tangent, worldUp));
+  const flatUp = vNorm(vCross(flatRight, tangent));
+
+  // Interpolate precomputed smooth bank & curvature
+  const N = cache.bankAngles.length;
+  const fIdx = t * N;
+  const i0 = Math.floor(fIdx) % N;
+  const i1 = (i0 + 1) % N;
+  const frac = fIdx - Math.floor(fIdx);
+  const bankAngle = cache.bankAngles[i0] * (1 - frac) + cache.bankAngles[i1] * frac;
+  const curvature = cache.curvatures[i0] * (1 - frac) + cache.curvatures[i1] * frac;
+
+  // Apply banking roll around forward tangent
+  const cosB = Math.cos(bankAngle);
+  const sinB = Math.sin(bankAngle);
+  const binormal = vNorm(vAdd(vScale(flatRight, cosB), vScale(flatUp, -sinB)));
+  const normal = vNorm(vAdd(vScale(flatUp, cosB), vScale(flatRight, sinB)));
+
+  const width = getTrackWidthAt(t);
+
+  return {
+    t,
+    distance,
+    position,
+    tangent,
+    normal,
+    binormal,
+    bankAngle,
+    curvature,
+    width,
+  };
+}
+
+export function sampleTrackArray(count: number): TrackFrame[] {
+  const frames: TrackFrame[] = new Array(count);
+  for (let i = 0; i < count; i++) {
+    frames[i] = sampleTrackAt(i / count);
+  }
+  return frames;
 }
 
 /**
- * Finds the nearest point along the main track loop for terrain sculpting and prop grounding.
+ * Returns minimum 3D distance from a point to the sampled track centerline.
+ * Used to keep floating islands, crystal spires, and trees from clipping the road deck!
  */
-export function queryNearestTrack(x: number, z: number, circuit = getCircuitData()): NearestTrackResult {
-  const { samples } = circuit;
-  const n = samples.length;
-  // Coarse stride search first for fast terrain generation
-  let bestIdx = 0;
-  let bestD2 = Infinity;
-  const stride = 6;
-  for (let i = 0; i < n; i += stride) {
+export function distanceToTrackCenterline(
+  point: Vec3,
+  samples?: readonly TrackFrame[]
+): { distance: number; horizDistance: number; verticalDiff: number; nearest: TrackFrame } {
+  const list = samples ?? sampleTrackArray(320);
+  let best = list[0];
+  let bestDistSq = Infinity;
+  for (let i = 0; i < list.length; i++) {
+    const p = list[i].position;
+    const dx = point.x - p.x;
+    const dy = point.y - p.y;
+    const dz = point.z - p.z;
+    const dSq = dx * dx + dy * dy + dz * dz;
+    if (dSq < bestDistSq) {
+      bestDistSq = dSq;
+      best = list[i];
+    }
+  }
+  const dx = point.x - best.position.x;
+  const dy = point.y - best.position.y;
+  const dz = point.z - best.position.z;
+  return {
+    distance: Math.sqrt(bestDistSq),
+    horizDistance: Math.hypot(dx, dz),
+    verticalDiff: dy,
+    nearest: best,
+  };
+}
+
+/**
+ * Checks whether a point inside a cylinder/sphere around an island would intrude on ANY track segment.
+ */
+export function minClearanceFromTrack(
+  x: number,
+  y: number,
+  z: number,
+  samples: readonly TrackFrame[]
+): number {
+  let minD = Infinity;
+  for (let i = 0; i < samples.length; i++) {
     const p = samples[i].position;
     const dx = x - p.x;
+    const dy = (y - p.y) * 1.1; // slightly stricter vertical clearance for archways/undersides
     const dz = z - p.z;
-    const d2 = dx * dx + dz * dz;
-    if (d2 < bestD2) {
-      bestD2 = d2;
-      bestIdx = i;
-    }
+    const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (d < minD) minD = d;
   }
-  // Fine local refinement
-  let refinedIdx = bestIdx;
-  for (let k = -stride; k <= stride; k++) {
-    const idx = (bestIdx + k + n) % n;
-    const p = samples[idx].position;
-    const dx = x - p.x;
-    const dz = z - p.z;
-    const d2 = dx * dx + dz * dz;
-    if (d2 < bestD2) {
-      bestD2 = d2;
-      refinedIdx = idx;
-    }
-  }
-
-  const s = samples[refinedIdx];
-  const dx = x - s.position.x;
-  const dz = z - s.position.z;
-  const signedOffset = dx * s.right.x + dz * s.right.z;
-  const distance = Math.sqrt(bestD2);
-  const clampedOffset = clamp(signedOffset, -(s.halfWidth + 2.5), s.halfWidth + 2.5);
-  const roadY = s.position.y + clampedOffset * Math.sin(s.bankAngle);
-
-  return {
-    distance,
-    signedOffset,
-    sample: s,
-    roadY,
-    index: refinedIdx,
-  };
-}
-
-/**
- * Returns the distance from (x, z) to the nearest pit lane segment.
- */
-export function queryNearestPit(x: number, z: number, circuit = getCircuitData()): { distance: number; pitY: number; halfWidth: number } {
-  let bestD2 = Infinity;
-  let bestY = 2.0;
-  let bestHW = 4.4;
-  const { pitSamples } = circuit;
-  for (let i = 0; i < pitSamples.length; i++) {
-    const p = pitSamples[i].position;
-    const dx = x - p.x;
-    const dz = z - p.z;
-    const d2 = dx * dx + dz * dz;
-    if (d2 < bestD2) {
-      bestD2 = d2;
-      bestY = p.y;
-      bestHW = pitSamples[i].halfWidth;
-    }
-  }
-  return { distance: Math.sqrt(bestD2), pitY: bestY, halfWidth: bestHW };
-}
-
-/**
- * Master procedural terrain height function for Apex Valley Circuit.
- * Smoothly blends track roadbeds, flat pit paddock terrace, infield meadow,
- * and rolling European hills rising into a natural distant mountain valley.
- */
-export function getTerrainHeight(x: number, z: number, circuit = getCircuitData()): number {
-  const nearest = queryNearestTrack(x, z, circuit);
-  const pit = queryNearestPit(x, z, circuit);
-
-  // Rolling base European countryside hills
-  const n1 = fbm2D(x * 0.0036 + 12.3, z * 0.0036 - 7.1, 4);
-  const n2 = fbm2D(x * 0.0105 - 3.7, z * 0.0105 + 19.4, 3);
-  const radial = Math.hypot(x * 0.80, (z + 185) * 0.92);
-
-  // Gently sloped valley basin inside 3 km circuit rising into wooded ridges outside
-  const basinRise = smoothstep(560, 1080, radial) * (62 + n1 * 56);
-  const distantMountains = smoothstep(820, 1650, radial) * (115 + n1 * 135 + n2 * 28);
-  const naturalHeight = 2.6 + (n1 - 0.35) * 18 + (n2 - 0.5) * 4.2 + basinRise + distantMountains;
-
-  // Give the north ridge behind the extended crest a scenic wooded rise
-  const northRidge = smoothstep(-410, -680, z) * smoothstep(640, 180, Math.abs(x)) * (18 + n1 * 24);
-  let h = naturalHeight + northRidge;
-
-  // Smooth flat paddock terrace beside main straight (ready for Step 3 pit garages & tower)
-  const paddockX = smoothstep(168, 125, Math.abs(x));
-  const paddockZ = smoothstep(24, 52, z) * smoothstep(102, 78, z);
-  const paddockMask = paddockX * paddockZ;
-  if (paddockMask > 0) {
-    h = lerp(h, 1.92, paddockMask * 0.95);
-  }
-
-  // Smooth flat concourse terraces for Main Grandstand & Turn 1 Grandstand (+Z side of main straight)
-  const gsMainMask = smoothstep(88, 74, Math.abs(x - 18)) * smoothstep(100, 108, z) * smoothstep(140, 128, z);
-  if (gsMainMask > 0) {
-    h = lerp(h, 1.88, gsMainMask * 0.98);
-  }
-  const gsT1Mask = smoothstep(42, 28, Math.abs(x - 144)) * smoothstep(102, 109, z) * smoothstep(138, 126, z);
-  if (gsT1Mask > 0) {
-    h = lerp(h, 2.25, gsT1Mask * 0.96);
-  }
-
-  // Softly blend toward pit lane surface
-  const pitEdge = pit.halfWidth + 2.6;
-  if (pit.distance < pitEdge + 16) {
-    const pitBlend = 1 - smoothstep(pitEdge, pitEdge + 16, pit.distance);
-    h = lerp(h, pit.pitY - 0.14, pitBlend);
-  }
-
-  // Broad rolling hillside berm lifting surrounding meadows & trackside props near road elevation,
-  // tapering softly down into the valley over ~80 m (keeps paddock & grandstand terraces flat).
-  const inMainTerrace =
-    paddockMask > 0.1 || gsMainMask > 0.1 || gsT1Mask > 0.1;
-  const distOut = nearest.distance - nearest.sample.halfWidth;
-  if (!inMainTerrace && distOut < 82) {
-    // Broad level-ish terrace just outside the fence (+4.5..+22 m) easing softly into natural hills
-    const bermWeight = 1 - smoothstep(14, 82, distOut);
-    const bermTargetY = nearest.roadY - 0.14 + (n2 - 0.5) * 1.4 * smoothstep(10, 48, distOut);
-    h = lerp(h, Math.max(h, bermTargetY), bermWeight * 0.94);
-  }
-
-  // Softly blend toward main track corridor, keeping the entire flat shoulder out to the fence
-  // clear so terrain triangles never cut through asphalt, shoulders, or steep banked hairpins.
-  const sideRunoff =
-    nearest.signedOffset >= 0 ? nearest.sample.runoffRight : nearest.sample.runoffLeft;
-  const roadEdge = nearest.sample.halfWidth + Math.max(5.6, sideRunoff);
-  const shoulderBlend = 1 - smoothstep(roadEdge, roadEdge + 9.0, nearest.distance);
-  const targetRoadbedY = nearest.roadY - 0.46;
-  h = lerp(h, targetRoadbedY, shoulderBlend);
-
-  // Guarantee terrain never pokes above asphalt or the flat shoulder strip (even between grid vertices)
-  if (nearest.distance < nearest.sample.halfWidth + 3.6) {
-    h = Math.min(h, nearest.roadY - 0.56);
-  } else if (nearest.distance < nearest.sample.halfWidth + 5.6) {
-    h = Math.min(h, nearest.roadY - 0.42);
-  }
-  if (pit.distance < pit.halfWidth + 0.9) {
-    h = Math.min(h, pit.pitY - 0.22);
-  }
-
-  return h;
-}
-
-/**
- * Computes exact point on the road surface for placing markings, decals, and future trackside props.
- */
-export function getRoadSurfacePoint(sample: TrackSample, lateralOffset: number, yOffset = 0): Vec3 {
-  return {
-    x: sample.position.x + sample.right.x * lateralOffset + sample.up.x * yOffset,
-    y: sample.position.y + sample.right.y * lateralOffset + sample.up.y * yOffset,
-    z: sample.position.z + sample.right.z * lateralOffset + sample.up.z * yOffset,
-  };
+  return minD;
 }

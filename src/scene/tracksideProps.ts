@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { CircuitData } from './trackMath';
+import type { CircuitData } from './apexTrackMath';
 import {
   buildTracksideLayout,
   type BroadcastTowerSpec,

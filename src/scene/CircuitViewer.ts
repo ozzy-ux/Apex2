@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { getCircuitData, getTerrainHeight } from './trackMath';
-import { createProceduralTextures } from './textures';
+import { getCircuitData, getTerrainHeight } from './apexTrackMath';
+import { createProceduralTextures } from './apexTextures';
 import { createSafetyTextures } from './safetyTextures';
 import { createArchTextures } from './architectureTextures';
 import { createTracksideTextures } from './tracksideTextures';

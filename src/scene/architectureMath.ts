@@ -1,4 +1,4 @@
-import { type CircuitData, getTerrainHeight } from './trackMath';
+import { type CircuitData, getTerrainHeight } from './apexTrackMath';
 
 export interface ArchFootprint {
   id: string;

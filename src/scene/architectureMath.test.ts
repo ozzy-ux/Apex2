@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCircuitData, queryNearestPit, queryNearestTrack } from './trackMath';
+import { buildCircuitData, queryNearestPit, queryNearestTrack } from './apexTrackMath';
 import { buildArchitectureLayout } from './architectureMath';
 
 const circuit = buildCircuitData();

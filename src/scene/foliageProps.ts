@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { type CircuitData, fbm2D } from './trackMath';
+import { type CircuitData, fbm2D } from './apexTrackMath';
 import { buildFoliageLayout, type FoliageLayout, type FoliagePrebuiltLayouts } from './foliageMath';
 import type { FoliageTextureSet } from './foliageTextures';
 import {
@@ -1032,7 +1032,8 @@ export function buildStep5Foliage(
   circuit: CircuitData,
   tex: FoliageTextureSet,
   prebuilt?: FoliagePrebuiltLayouts,
-  renderer?: THREE.WebGLRenderer
+  renderer?: THREE.WebGLRenderer,
+  isMobile = false
 ): Step5BuildResult {
   const group = new THREE.Group();
   group.name = 'ApexValley_Step5_Foliage';
@@ -1144,7 +1145,7 @@ export function buildStep5Foliage(
       });
     });
 
-    treeSystem = buildWitnessTreeImpostorSystem(treeInstances, renderer);
+    treeSystem = buildWitnessTreeImpostorSystem(treeInstances, renderer, isMobile);
     group.add(treeSystem.group);
   } else {
     // Fallback when invoked without a WebGLRenderer (keeps layout-only callers working)
@@ -1169,16 +1170,17 @@ export function buildStep5Foliage(
     addTreeInstances(group, 'WitnessPlume_Near', plumeNear, plume.trunk, plume.canopyNear, witnessDarkBarkMat, witnessLeafMat, true);
   }
 
-  // Trackside Shrubs — sculpted multi-dome pillows anchored cleanly in grass (halved for perf)
+  // Trackside Shrubs — sculpted multi-dome pillows anchored cleanly in grass
   const bushGeo = createWitnessBushGeometry();
   geometries.push(bushGeo);
-  const renderedBushes = layout.bushes.filter((_, i) => i % 2 === 0);
+  const bushStride = isMobile ? 4 : 2;
+  const renderedBushes = layout.bushes.filter((_, i) => i % bushStride === 0);
   const bushes = new THREE.InstancedMesh(bushGeo, witnessLeafMat, renderedBushes.length);
   bushes.name = 'Trackside_Bushes';
   bushes.castShadow = false;
   bushes.receiveShadow = true;
   renderedBushes.forEach((b, i) => {
-    const biome = pickWitnessBiomeColor(b.x, b.z, i * 2 + 2500).biome;
+    const biome = pickWitnessBiomeColor(b.x, b.z, i * bushStride + 2500).biome;
     const palette = biome === 'autumn' ? BUSH_AUTUMN_PALETTE : BUSH_GREEN_PALETTE;
     _dummy.position.set(b.x, b.y - 0.08, b.z);
     _dummy.rotation.set(0, b.rotationY, 0);
@@ -1195,11 +1197,14 @@ export function buildStep5Foliage(
   // Barrier-seam Grass Tufts
   const tuftGeo = createWitnessGrassTuftGeometry();
   geometries.push(tuftGeo);
-  const tufts = new THREE.InstancedMesh(tuftGeo, witnessTuftMat, layout.grassTufts.length);
+  const renderedTufts = isMobile
+    ? layout.grassTufts.filter((_, i) => i % 2 === 0)
+    : layout.grassTufts;
+  const tufts = new THREE.InstancedMesh(tuftGeo, witnessTuftMat, renderedTufts.length);
   tufts.name = 'BarrierSeam_GrassTufts';
   tufts.receiveShadow = true;
-  layout.grassTufts.forEach((t, i) => {
-    const biome = pickWitnessBiomeColor(t.x, t.z, i + 4000).biome;
+  renderedTufts.forEach((t, i) => {
+    const biome = pickWitnessBiomeColor(t.x, t.z, i * (isMobile ? 2 : 1) + 4000).biome;
     const palette = biome === 'autumn' ? TUFT_AUTUMN_PALETTE : TUFT_GREEN_PALETTE;
     _dummy.position.set(t.x, t.y - 0.02, t.z);
     _dummy.rotation.set(0, t.rotationY, 0);
@@ -1217,8 +1222,9 @@ export function buildStep5Foliage(
   const rockLoafGeo = createWitnessBoulderGeometry('loaf');
   const rockSlabGeo = createWitnessBoulderGeometry('slab');
   geometries.push(rockLoafGeo, rockSlabGeo);
-  const loafRocks = layout.rocks.filter((_, i) => i % 2 === 0);
-  const slabRocks = layout.rocks.filter((_, i) => i % 2 === 1);
+  const renderedRocks = isMobile ? layout.rocks.filter((_, i) => i % 2 === 0) : layout.rocks;
+  const loafRocks = renderedRocks.filter((_, i) => i % 2 === 0);
+  const slabRocks = renderedRocks.filter((_, i) => i % 2 === 1);
 
   const addBoulderMesh = (
     name: string,

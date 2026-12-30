@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCircuitData } from './trackMath';
+import { buildCircuitData } from './apexTrackMath';
 import { buildSafetyLayout, isPitCorridorSideLeft, getBarrierOffsetAt } from './safetyMath';
 
 const circuit = buildCircuitData();

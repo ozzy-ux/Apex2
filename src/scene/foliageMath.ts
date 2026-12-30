@@ -4,7 +4,7 @@ import {
   getTerrainHeight,
   queryNearestPit,
   queryNearestTrack,
-} from './trackMath';
+} from './apexTrackMath';
 import { buildSafetyLayout, getBarrierOffsetAt } from './safetyMath';
 import { buildArchitectureLayout, type ArchFootprint } from './architectureMath';
 import { buildTracksideLayout } from './tracksideMath';

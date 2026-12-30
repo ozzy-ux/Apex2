@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getCircuitData, queryNearestPit, queryNearestTrack } from './trackMath.ts';
+import { getCircuitData, queryNearestPit, queryNearestTrack } from './apexTrackMath.ts';
 import { buildArchitectureLayout } from './architectureMath.ts';
 import { buildFoliageLayout } from './foliageMath.ts';
 

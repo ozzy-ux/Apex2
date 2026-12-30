@@ -561,6 +561,7 @@ function createSharedUniforms() {
 export function buildWitnessTreeImpostorSystem(
   instances: WitnessTreeInstance[],
   renderer: THREE.WebGLRenderer,
+  isMobile = false,
 ): WitnessTreeImpostorSystem {
   const group = new THREE.Group();
   group.name = 'WitnessTree_ImpostorLOD_System';
@@ -584,9 +585,12 @@ export function buildWitnessTreeImpostorSystem(
   );
   geometries.push(baked.trimmedStripGeo);
 
+  const lodConfig = isMobile
+    ? { ...TRACK_LOD_DEFAULTS, fullCap: 4, lightCap: 90 }
+    : TRACK_LOD_DEFAULTS;
   const maxTotal = Math.max(1, instances.length);
-  const maxFull = TRACK_LOD_DEFAULTS.fullCap;
-  const maxLight = TRACK_LOD_DEFAULTS.lightCap;
+  const maxFull = lodConfig.fullCap;
+  const maxLight = lodConfig.lightCap;
   const shared = createSharedUniforms();
 
   // Attach dynamic per-instance fade + biome color attributes
@@ -1032,7 +1036,7 @@ export function buildWitnessTreeImpostorSystem(
         t.prevTier,
         fullCount,
         lightCount,
-        TRACK_LOD_DEFAULTS,
+        lodConfig,
       );
       t.prevTier = a.tier;
 

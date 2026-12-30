@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getCircuitData, queryNearestTrack } from './trackMath.ts';
+import { getCircuitData, queryNearestTrack } from './apexTrackMath.ts';
 import { buildSafetyLayout, getBarrierOffsetAt } from './safetyMath.ts';
 import { createInitialCarState, stepCarPhysics } from './carPhysics.ts';
 

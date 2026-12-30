@@ -5,7 +5,7 @@ import {
   type CircuitData,
   type TrackSample,
   type Vec3,
-} from './trackMath';
+} from './apexTrackMath';
 import {
   getBarrierOffsetAt,
   isPitCorridorSideLeft,

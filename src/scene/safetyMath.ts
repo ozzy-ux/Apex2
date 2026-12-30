@@ -1,4 +1,4 @@
-import type { CircuitData, TrackSample } from './trackMath';
+import type { CircuitData, TrackSample } from './apexTrackMath';
 
 export interface KerbSpan {
   startIndex: number;

@@ -6,8 +6,8 @@ import {
   queryNearestTrack,
   queryNearestPit,
   fbm2D,
-} from './trackMath';
-import type { ProceduralTextureSet } from './textures';
+} from './apexTrackMath';
+import type { ProceduralTextureSet } from './apexTextures';
 
 export interface Step1BuildResult {
   group: THREE.Group;
@@ -778,7 +778,8 @@ function buildTerrainLayer(
  */
 export function buildStep1Circuit(
   circuit: CircuitData,
-  textures: ProceduralTextureSet
+  textures: ProceduralTextureSet,
+  isMobile = false
 ): Step1BuildResult {
   const group = new THREE.Group();
   group.name = 'ApexValley_Step1_Foundation';
@@ -787,14 +788,17 @@ export function buildStep1Circuit(
   const materials: THREE.Material[] = [];
 
   // 1. Detailed inner circuit terrain + seamless outer mountain valley skirt covering 3 km loop
+  const innerSegX = isMobile ? 128 : 192;
+  const innerSegZ = isMobile ? 104 : 160;
+  const outerSeg = isMobile ? 56 : 88;
   const innerTerrain = buildTerrainLayer(
     circuit,
     textures,
     'InnerCircuitTerrain',
     1280,
     1060,
-    192,
-    160,
+    innerSegX,
+    innerSegZ,
     0,
     false,
     -195
@@ -805,8 +809,8 @@ export function buildStep1Circuit(
     'OuterValleyMountains',
     3800,
     3800,
-    88,
-    88,
+    outerSeg,
+    outerSeg,
     -0.65,
     true,
     -195

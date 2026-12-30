@@ -1,392 +1,486 @@
 import * as THREE from 'three';
 
-/**
- * Deterministic seeded PRNG (Mulberry32) so procedural textures look identical
- * across reloads and environments.
- */
-function createRng(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+export interface ProceduralTextureSet {
+  roadAlbedo: THREE.CanvasTexture;
+  roadNormal: THREE.CanvasTexture;
+  roadRoughness: THREE.CanvasTexture;
+  deckSideAlbedo: THREE.CanvasTexture;
+  finishBanner: THREE.CanvasTexture;
+  chevronSign: THREE.CanvasTexture;
+  startGridDecal: THREE.CanvasTexture;
+  dispose: () => void;
 }
 
-function makeCanvas(width: number, height: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d')!;
-  return [canvas, ctx];
-}
-
-function finalizeTexture(
-  canvas: HTMLCanvasElement,
+function configurePixelTexture(
+  tex: THREE.CanvasTexture,
   isColor: boolean,
-  anisotropy: number,
+  maxAnisotropy: number,
   repeatX = 1,
-  repeatY = 1,
-  wrapS: THREE.Wrapping = THREE.RepeatWrapping,
-  wrapT: THREE.Wrapping = THREE.RepeatWrapping
+  repeatY = 1
 ): THREE.CanvasTexture {
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-  tex.wrapS = wrapS;
-  tex.wrapT = wrapT;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(repeatX, repeatY);
-  tex.anisotropy = anisotropy;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = Math.min(16, maxAnisotropy);
+  if (isColor) {
+    tex.colorSpace = THREE.SRGBColorSpace;
+  }
   tex.needsUpdate = true;
   return tex;
 }
 
-export interface ProceduralTextureSet {
-  asphaltMap: THREE.CanvasTexture;
-  asphaltRoughness: THREE.CanvasTexture;
-  asphaltBump: THREE.CanvasTexture;
-  racingLineMap: THREE.CanvasTexture;
-  racingLineRoughness: THREE.CanvasTexture;
-  shoulderMap: THREE.CanvasTexture;
-  shoulderBump: THREE.CanvasTexture;
-  grassMap: THREE.CanvasTexture;
-  grassBump: THREE.CanvasTexture;
-  grassRoughness: THREE.CanvasTexture;
-  checkeredMap: THREE.CanvasTexture;
-  pitSpeedMap: THREE.CanvasTexture;
-  dispose: () => void;
-}
+const clampByte = (v: number) => (v < 0 ? 0 : v > 255 ? 255 : Math.round(v));
 
 /**
- * Generates high-detail tileable procedural PBR textures for Step 1:
- * - Coarse motorsport asphalt (albedo, roughness, bump) with aggregate grain & tar seams
- * - Rubberized racing-line overlay (semi-transparent dark skid/rubber band + marbles)
- * - Crushed-stone trackside shoulder verge (albedo, bump)
- * - European meadow grass turf (albedo, bump, roughness)
- * - Crisp Start/Finish checkered line & pit speed marker decals
+ * Stylized low-poly wooden skybridge textures: weathered warm oak planks with
+ * recessed seams, dark walnut edge runner beams (no racing kerbs), a worn
+ * painted cream centerline, and matching dark timber deck sides.
  */
-export function createProceduralTextures(maxAnisotropy: number): ProceduralTextureSet {
-  const aniso = Math.max(1, Math.min(maxAnisotropy, 16));
+export function createProceduralTextures(renderer: THREE.WebGLRenderer): ProceduralTextureSet {
+  const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
-  // 1. ASPHALT PBR SET (512x512 seamless-ish aggregate + subtle cracks & tar lines)
-  const aSize = 512;
-  const [aColC, aColCtx] = makeCanvas(aSize, aSize);
-  const [aRghC, aRghCtx] = makeCanvas(aSize, aSize);
-  const [aBmpC, aBmpCtx] = makeCanvas(aSize, aSize);
+  const rw = 1024;
+  const rh = 1024;
+  const vSize = 512;
+  const scale = rw / vSize;
 
-  const aColImg = aColCtx.createImageData(aSize, aSize);
-  const aRghImg = aRghCtx.createImageData(aSize, aSize);
-  const aBmpImg = aBmpCtx.createImageData(aSize, aSize);
-  const rngA = createRng(104729);
+  const albedoCanvas = document.createElement('canvas');
+  albedoCanvas.width = rw;
+  albedoCanvas.height = rh;
+  const aCtx = albedoCanvas.getContext('2d')!;
+  const aImg = aCtx.createImageData(rw, rh);
+  const aData = aImg.data;
 
-  // Coarse macro patches so asphalt doesn't look flat-tiled
-  const coarse = new Float32Array(16 * 16);
-  for (let i = 0; i < coarse.length; i++) coarse[i] = rngA();
-  const sampleCoarse = (u: number, v: number) => {
-    const gx = u * 16;
-    const gy = v * 16;
-    const x0 = Math.floor(gx) & 15;
-    const y0 = Math.floor(gy) & 15;
-    const x1 = (x0 + 1) & 15;
-    const y1 = (y0 + 1) & 15;
-    const fx = gx - Math.floor(gx);
-    const fy = gy - Math.floor(gy);
-    const ux = fx * fx * (3 - 2 * fx);
-    const uy = fy * fy * (3 - 2 * fy);
-    const a = coarse[y0 * 16 + x0];
-    const b = coarse[y0 * 16 + x1];
-    const c = coarse[y1 * 16 + x0];
-    const d = coarse[y1 * 16 + x1];
-    return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+  const heightField = new Float32Array(rw * rh);
+
+  const roughCanvas = document.createElement('canvas');
+  roughCanvas.width = rw;
+  roughCanvas.height = rh;
+  const rCtx = roughCanvas.getContext('2d')!;
+  const rImg = rCtx.createImageData(rw, rh);
+  const rData = rImg.data;
+
+  const hash2 = (a: number, b: number) => {
+    const h = Math.sin(a * 127.1 + b * 311.7) * 43758.5453123;
+    return h - Math.floor(h);
   };
 
-  for (let y = 0; y < aSize; y++) {
-    const v = y / aSize;
-    for (let x = 0; x < aSize; x++) {
-      const u = x / aSize;
-      const idx = (y * aSize + x) * 4;
-      const macro = sampleCoarse(u, v);
-      const med = sampleCoarse((u * 3) % 1, (v * 3) % 1);
-      const grain = rngA();
-      const speckle = grain > 0.96 ? 11 : grain < 0.05 ? -9 : (grain - 0.5) * 9;
+  const plankRows = 16; // 16 transverse planks per 26m tile (~1.62m each for clean speed cues)
+  const plankH = vSize / plankRows;
+  const edgeBeamW = Math.round(vSize * 0.068); // longitudinal walnut side runner beams
 
-      // Clean sunlit slate-stone asphalt matching *The Witness* painterly matte contrast
-      const baseLum = 78 + macro * 13 + (med - 0.5) * 7 + speckle;
-      const r = Math.max(40, Math.min(138, baseLum * 0.96));
-      const g = Math.max(42, Math.min(140, baseLum * 0.99));
-      const b = Math.max(46, Math.min(148, baseLum * 1.05));
+  // Precompute per-row stagger offset and subtle plank tilt/color shift
+  const rowStagger: number[] = [];
+  const rowBaseShift: number[] = [];
+  for (let rIdx = 0; rIdx < plankRows; rIdx++) {
+    rowStagger.push(Math.floor(hash2(rIdx, 3.1) * 140) + 90);
+    rowBaseShift.push((hash2(rIdx, 9.7) - 0.5) * 14);
+  }
 
-      aColImg.data[idx] = r;
-      aColImg.data[idx + 1] = g;
-      aColImg.data[idx + 2] = b;
-      aColImg.data[idx + 3] = 255;
+  for (let y = 0; y < rh; y++) {
+    const sy = y / scale;
+    const rowIdx = Math.floor(sy / plankH);
+    const py = sy - rowIdx * plankH; // local Y inside plank [0..plankH)
+    const rowShift = rowBaseShift[rowIdx];
+    const stagger = rowStagger[rowIdx];
 
-      // Matte painterly road surface (~0.86-0.96 roughness, zero harsh specular grit)
-      const rVal = Math.round(226 + (macro - 0.5) * 18 + (grain - 0.5) * 10);
-      const rc = Math.max(206, Math.min(250, rVal));
-      aRghImg.data[idx] = rc;
-      aRghImg.data[idx + 1] = rc;
-      aRghImg.data[idx + 2] = rc;
-      aRghImg.data[idx + 3] = 255;
+    // Normalized position along the tile for dashed centerline
+    const vNorm = sy / vSize; // 0..1 across 26m tile
+    const isCenterDash = (vNorm * 2) % 1 < 0.54; // 2 clean dashes per tile
 
-      // Subtle bump height
-      const bVal = Math.max(0, Math.min(255, Math.round(128 + speckle * 1.8 + (med - 0.5) * 18)));
-      aBmpImg.data[idx] = bVal;
-      aBmpImg.data[idx + 1] = bVal;
-      aBmpImg.data[idx + 2] = bVal;
-      aBmpImg.data[idx + 3] = 255;
+    for (let x = 0; x < rw; x++) {
+      const sx = x / scale;
+      const idx = (y * rw + x) * 4;
+      const inLeftBeam = sx < edgeBeamW;
+      const inRightBeam = sx >= vSize - edgeBeamW;
+      const inEdgeBeam = inLeftBeam || inRightBeam;
+
+      // Fine native-resolution micro grain variation for crisp 1024px wood pores
+      const micro = (hash2(x * 0.35, y * 0.85) - 0.5) * 7;
+
+      let r: number;
+      let g: number;
+      let b: number;
+      let bump: number;
+      let rough: number;
+
+      if (inEdgeBeam) {
+        // Continuous longitudinal dark walnut runner beam framing the deck edge
+        const bx = inLeftBeam ? sx : vSize - 1 - sx;
+        const grainWave = Math.sin(bx * 0.52 + Math.sin(sy * 0.045) * 1.6) * 0.5 + 0.5;
+        const fineGrain = Math.sin(bx * 1.35 + sy * 0.015) * 0.5 + 0.5;
+        const beamShade = bx < 3 || bx > edgeBeamW - 3 ? -18 : bx > edgeBeamW - 6 ? -8 : 0;
+        const seamInside = bx >= edgeBeamW - 1;
+        const beamSegY = sy + (inLeftBeam ? 0 : 128);
+        const beamSeg = Math.floor(beamSegY / 128);
+        const segJoint = beamSegY % 128 < 2;
+        const segTint = (hash2(beamSeg, inLeftBeam ? 1 : 2) - 0.5) * 10;
+
+        r = 96 + grainWave * 14 + fineGrain * 6 + beamShade + segTint + micro * 0.5;
+        g = 66 + grainWave * 10 + fineGrain * 4 + beamShade * 0.8 + segTint * 0.7 + micro * 0.4;
+        b = 43 + grainWave * 6 + fineGrain * 3 + beamShade * 0.6 + segTint * 0.45 + micro * 0.35;
+        bump = 178 + grainWave * 16 + fineGrain * 5 + beamShade * 1.2;
+        rough = 0.78 - grainWave * 0.05;
+
+        // Slight raised inner chamfer highlight on the walnut beam
+        if (bx >= edgeBeamW - 5.5 && bx < edgeBeamW - 3.5) {
+          r += 10;
+          g += 8;
+          b += 5;
+          bump = 204;
+          rough = 0.72;
+        }
+
+        // Antique iron/bronze bolt heads spaced along each plank pair (smooth dome for crisp normal specular!)
+        const boltY = ((sy + 16) % 64) - 32;
+        const boltX = bx - Math.round(edgeBeamW * 0.46);
+        const boltDist = Math.hypot(boltX, boltY);
+        if (boltDist < 3.8) {
+          const dome = Math.sqrt(Math.max(0, 1 - Math.pow(boltDist / 3.8, 2)));
+          const highlight = boltX < 0 && boltY < 0 ? 18 : 0;
+          r = 76 + highlight;
+          g = 64 + highlight;
+          b = 52 + highlight * 0.7;
+          bump = 196 + dome * 58;
+          rough = 0.42;
+        } else if (boltDist < 5.0) {
+          r -= 20;
+          g -= 15;
+          b -= 10;
+          bump = 128;
+          rough = 0.9;
+        }
+
+        if (seamInside || segJoint) {
+          r = 46;
+          g = 31;
+          b = 20;
+          bump = 64;
+          rough = 0.96;
+        }
+      } else {
+        // Transverse weathered oak planks with staggered butt joints
+        const innerX = sx - edgeBeamW;
+        const innerW = vSize - edgeBeamW * 2;
+        const jointA = stagger;
+        const jointB = stagger + Math.floor(innerW * 0.5);
+        const boardIdx = innerX < jointA ? 0 : innerX < jointB ? 1 : 2;
+        const distJoint = Math.min(Math.abs(innerX - jointA), Math.abs(innerX - jointB));
+
+        const boardSeed = rowIdx * 17 + boardIdx * 43;
+        const boardHue = (hash2(boardSeed, 1.3) - 0.5) * 20;
+        const boardWarm = (hash2(boardSeed, 5.7) - 0.5) * 8;
+
+        // Subtle longitudinal wood grain running across the plank width (along X)
+        const warp = Math.sin(sx * 0.022 + boardSeed * 0.9) * 3.2 + Math.cos(sx * 0.05 + boardSeed) * 1.1;
+        const gY = py + warp;
+        const grainBand = Math.sin(gY * 0.72 + boardSeed * 0.4) * 0.5 + 0.5;
+        const grainFine = Math.sin(gY * 1.85 + sx * 0.01) * 0.5 + 0.5;
+        const grainDark = Math.pow(grainBand, 3.0) * 14;
+
+        // Gentle occasional knot on some planks
+        const knotX = (hash2(boardSeed, 11.4) * 0.7 + 0.15) * innerW;
+        const knotY = (hash2(boardSeed, 14.2) * 0.5 + 0.25) * plankH;
+        const knotDist = Math.hypot((innerX - knotX) * 0.55, py - knotY);
+        const knotDark = knotDist < 7.5 ? (1 - knotDist / 7.5) * 26 : 0;
+        const knotRing = knotDist >= 5.2 && knotDist < 9.2 ? Math.sin((knotDist - 5.2) * 1.7) * 5 : 0;
+
+        // Subtle tire-wear darkening in the two racing lanes for depth & realism
+        const uNorm = innerX / innerW;
+        const trackLeft = Math.exp(-Math.pow((uNorm - 0.30) / 0.11, 2));
+        const trackRight = Math.exp(-Math.pow((uNorm - 0.70) / 0.11, 2));
+        const wear = (trackLeft + trackRight) * 11;
+
+        // Warm weathered honey-oak base
+        r = 152 + rowShift + boardHue + boardWarm + grainBand * 9 + grainFine * 4 - grainDark - knotDark - knotRing - wear + micro * 0.55;
+        g = 111 + rowShift * 0.78 + boardHue * 0.74 + grainBand * 7 + grainFine * 3 - grainDark * 0.78 - knotDark * 0.8 - knotRing * 0.7 - wear * 0.75 + micro * 0.45;
+        b = 72 + rowShift * 0.52 + boardHue * 0.46 - boardWarm * 0.25 + grainBand * 4 + grainFine * 2 - grainDark * 0.55 - knotDark * 0.6 - wear * 0.5 + micro * 0.35;
+
+        bump = 162 + grainBand * 16 + grainFine * 6 - grainDark * 0.9 - knotDark * 0.65 + boardHue * 0.3;
+        // Dry weathered oak modulated by grain; worn tire lanes slightly smoother to catch daylight sheen
+        rough = 0.87 - grainBand * 0.04 - (trackLeft + trackRight) * 0.14;
+
+        // Soft bevel shading at top/bottom edge of every transverse plank
+        if (py < 2.4 || py > plankH - 2.4) {
+          const bevelT = py < 2.4 ? py / 2.4 : (plankH - py) / 2.4;
+          r -= 24;
+          g -= 18;
+          b -= 12;
+          bump = 72 + Math.max(0, bevelT) * 76;
+          rough = 0.92;
+        } else if (py < 3.8) {
+          // Top edge sun catch
+          r += 10;
+          g += 8;
+          b += 5;
+          bump = 196;
+        }
+
+        // Crisp recessed horizontal plank gap
+        if (py < 1.35 || py > plankH - 1.05) {
+          r = 52;
+          g = 36;
+          b = 24;
+          bump = 44;
+          rough = 0.97;
+        }
+
+        // Staggered vertical board butt joint seam
+        if (distJoint < 1.2) {
+          r = 58;
+          g = 40;
+          b = 26;
+          bump = 56;
+          rough = 0.96;
+        } else if (distJoint < 2.8) {
+          r -= 14;
+          g -= 10;
+          b -= 7;
+          bump = 112 + ((distJoint - 1.2) / 1.6) * 44;
+          rough = 0.92;
+        }
+
+        // Subtle recessed wood dowels/pegs near butt joints and outer plank ends
+        const isPegEnd = innerX < 12 || innerX > innerW - 12 || (distJoint > 4.5 && distJoint < 11.5);
+        if (isPegEnd && (Math.abs(py - plankH * 0.28) < 2.0 || Math.abs(py - plankH * 0.72) < 2.0)) {
+          const pegSlot =
+            innerX < 12
+              ? innerX - 7
+              : innerX > innerW - 12
+                ? innerX - (innerW - 7)
+                : innerX < jointA
+                  ? innerX - (jointA - 7)
+                  : innerX < jointB
+                    ? innerX - (Math.abs(innerX - jointA) < Math.abs(innerX - jointB) ? jointA + 7 : jointB - 7)
+                    : innerX - (jointB + 7);
+          const pegDy = Math.min(Math.abs(py - plankH * 0.28), Math.abs(py - plankH * 0.72));
+          if (Math.hypot(pegSlot, pegDy) < 2.1) {
+            r = 82;
+            g = 56;
+            b = 38;
+            bump = 104;
+            rough = 0.9;
+          }
+        }
+
+        // Worn cream-ivory dashed centerline painted over the wood (grain peeks softly through)
+        const distCenter = Math.abs(sx - vSize * 0.5);
+        if (distCenter < 6.2 && isCenterDash && py >= 1.35 && py <= plankH - 1.05) {
+          const paintNoise = hash2(x * 0.7, y * 0.7);
+          const paintAlpha = paintNoise > 0.1 ? 0.84 : 0.58;
+          r = r * (1 - paintAlpha) + 242 * paintAlpha;
+          g = g * (1 - paintAlpha) + 232 * paintAlpha;
+          b = b * (1 - paintAlpha) + 208 * paintAlpha;
+          bump = Math.max(bump, 184);
+          rough = rough * (1 - paintAlpha) + 0.72 * paintAlpha;
+        }
+      }
+
+      aData[idx] = clampByte(r);
+      aData[idx + 1] = clampByte(g);
+      aData[idx + 2] = clampByte(b);
+      aData[idx + 3] = 255;
+
+      heightField[y * rw + x] = Math.max(0, Math.min(1, bump / 255));
+
+      const rv = clampByte(Math.max(0.35, Math.min(1, rough)) * 255);
+      rData[idx] = rv;
+      rData[idx + 1] = rv;
+      rData[idx + 2] = rv;
+      rData[idx + 3] = 255;
     }
   }
-  aColCtx.putImageData(aColImg, 0, 0);
-  aRghCtx.putImageData(aRghImg, 0, 0);
-  aBmpCtx.putImageData(aBmpImg, 0, 0);
 
-  // Subtle paving seam lines and sealed hairline cracks
-  aColCtx.save();
-  aRghCtx.save();
-  aBmpCtx.save();
-  for (let i = 0; i < 4; i++) {
-    const startX = rngA() * aSize;
-    const startY = rngA() * aSize;
-    let cx = startX;
-    let cy = startY;
-    aColCtx.strokeStyle = 'rgba(24, 24, 28, 0.42)';
-    aColCtx.lineWidth = 1.6;
-    aRghCtx.strokeStyle = 'rgba(130, 130, 130, 0.55)'; // glossy tar crack filler!
-    aRghCtx.lineWidth = 2.0;
-    aBmpCtx.strokeStyle = 'rgba(65, 65, 65, 0.6)';
-    aBmpCtx.lineWidth = 1.6;
+  // Convert float height field into a tileable tangent-space normal map (OpenGL +Y up convention)
+  const normalCanvas = document.createElement('canvas');
+  normalCanvas.width = rw;
+  normalCanvas.height = rh;
+  const nCtx = normalCanvas.getContext('2d')!;
+  const nImg = nCtx.createImageData(rw, rh);
+  const nData = nImg.data;
+  // Scale Sobel gain with texture density so smooth bevels, bolts, and wood grain keep the same slope
+  const normalStrength = 2.6 * scale;
 
-    aColCtx.beginPath();
-    aRghCtx.beginPath();
-    aBmpCtx.beginPath();
-    aColCtx.moveTo(cx, cy);
-    aRghCtx.moveTo(cx, cy);
-    aBmpCtx.moveTo(cx, cy);
-    const steps = 12 + Math.floor(rngA() * 14);
-    for (let s = 0; s < steps; s++) {
-      cx += (rngA() - 0.45) * 18;
-      cy += (rngA() - 0.5) * 14;
-      aColCtx.lineTo(cx, cy);
-      aRghCtx.lineTo(cx, cy);
-      aBmpCtx.lineTo(cx, cy);
-    }
-    aColCtx.stroke();
-    aRghCtx.stroke();
-    aBmpCtx.stroke();
-  }
-  // Subtle paving longitudinal lane seam
-  aColCtx.fillStyle = 'rgba(30, 32, 36, 0.14)';
-  aColCtx.fillRect(aSize * 0.5 - 2, 0, 4, aSize);
-  aColCtx.restore();
-  aRghCtx.restore();
-  aBmpCtx.restore();
+  const sampleH = (sx: number, sy: number) => {
+    const wx = ((sx % rw) + rw) % rw;
+    const wy = ((sy % rh) + rh) % rh;
+    return heightField[wy * rw + wx];
+  };
 
-  // 2. RACING LINE RUBBER OVERLAY (256 across width x 512 along track)
-  const [rlColC, rlColCtx] = makeCanvas(256, 512);
-  const [rlRghC, rlRghCtx] = makeCanvas(256, 512);
-  rlColCtx.clearRect(0, 0, 256, 512);
-  rlRghCtx.fillStyle = 'rgb(200,200,200)';
-  rlRghCtx.fillRect(0, 0, 256, 512);
+  for (let y = 0; y < rh; y++) {
+    for (let x = 0; x < rw; x++) {
+      const hTL = sampleH(x - 1, y - 1);
+      const hT = sampleH(x, y - 1);
+      const hTR = sampleH(x + 1, y - 1);
+      const hL = sampleH(x - 1, y);
+      const hR = sampleH(x + 1, y);
+      const hBL = sampleH(x - 1, y + 1);
+      const hB = sampleH(x, y + 1);
+      const hBR = sampleH(x + 1, y + 1);
 
-  // Subtle softened racing groove bands (avoid heavy shiny black tar stripes)
-  const rngR = createRng(99173);
-  for (let i = 0; i < 480; i++) {
-    const band = rngR() > 0.5 ? 0.36 : 0.64;
-    const x = (band + (rngR() - 0.5) * 0.24) * 256;
-    const y = rngR() * 512;
-    const w = 10 + rngR() * 26;
-    const h = 42 + rngR() * 110;
-    const alpha = 0.018 + rngR() * 0.032;
-    rlColCtx.fillStyle = `rgba(38, 44, 54, ${alpha.toFixed(3)})`;
-    rlColCtx.fillRect(x - w * 0.5, y - h * 0.5, w, h);
-    const rShade = Math.round(178 + rngR() * 38);
-    rlRghCtx.fillStyle = `rgba(${rShade},${rShade},${rShade},0.22)`;
-    rlRghCtx.fillRect(x - w * 0.5, y - h * 0.5, w, h);
-  }
-  const oilGrad = rlColCtx.createLinearGradient(0, 0, 256, 0);
-  oilGrad.addColorStop(0.0, 'rgba(38,44,54,0)');
-  oilGrad.addColorStop(0.22, 'rgba(38,44,54,0.12)');
-  oilGrad.addColorStop(0.36, 'rgba(34,40,50,0.26)');
-  oilGrad.addColorStop(0.50, 'rgba(38,44,54,0.16)');
-  oilGrad.addColorStop(0.64, 'rgba(34,40,50,0.26)');
-  oilGrad.addColorStop(0.78, 'rgba(38,44,54,0.12)');
-  oilGrad.addColorStop(1.0, 'rgba(38,44,54,0)');
-  rlColCtx.fillStyle = oilGrad;
-  rlColCtx.fillRect(0, 0, 256, 512);
+      const dX = hTR + 2 * hR + hBR - (hTL + 2 * hL + hBL);
+      const dY = hBL + 2 * hB + hBR - (hTL + 2 * hT + hTR);
 
-  const rghGrad = rlRghCtx.createLinearGradient(0, 0, 256, 0);
-  rghGrad.addColorStop(0, 'rgba(235,235,235,0.85)');
-  rghGrad.addColorStop(0.35, 'rgba(180,180,180,0.25)');
-  rghGrad.addColorStop(0.65, 'rgba(180,180,180,0.25)');
-  rghGrad.addColorStop(1, 'rgba(235,235,235,0.85)');
-  rlRghCtx.fillStyle = rghGrad;
-  rlRghCtx.fillRect(0, 0, 256, 512);
+      // With CanvasTexture flipY = true, +U is +X and +V is -Y
+      const nx = -dX * normalStrength;
+      const ny = dY * normalStrength;
+      const nz = 1.0;
+      const invLen = 1 / Math.hypot(nx, ny, nz);
 
-  // 3. WARM SANDSTONE TRACKSIDE SHOULDER VERGE (256x256)
-  const sSize = 256;
-  const [shColC, shColCtx] = makeCanvas(sSize, sSize);
-  const [shBmpC, shBmpCtx] = makeCanvas(sSize, sSize);
-  const shColImg = shColCtx.createImageData(sSize, sSize);
-  const shBmpImg = shBmpCtx.createImageData(sSize, sSize);
-  const rngS = createRng(44927);
-  for (let i = 0; i < sSize * sSize; i++) {
-    const idx = i * 4;
-    const n = rngS();
-    const base = 178 + (n - 0.5) * 24;
-    shColImg.data[idx] = Math.min(228, Math.max(115, base * 1.07));
-    shColImg.data[idx + 1] = Math.min(218, Math.max(108, base * 0.99));
-    shColImg.data[idx + 2] = Math.min(188, Math.max(88, base * 0.80));
-    shColImg.data[idx + 3] = 255;
-
-    const bv = Math.round(110 + n * 52);
-    shBmpImg.data[idx] = bv;
-    shBmpImg.data[idx + 1] = bv;
-    shBmpImg.data[idx + 2] = bv;
-    shBmpImg.data[idx + 3] = 255;
-  }
-  shColCtx.putImageData(shColImg, 0, 0);
-  shBmpCtx.putImageData(shBmpImg, 0, 0);
-  // Soft warm sandstone pebbles
-  for (let p = 0; p < 1100; p++) {
-    const px = rngS() * sSize;
-    const py = rngS() * sSize;
-    const rad = 1.0 + rngS() * 2.2;
-    const shade = 152 + Math.floor(rngS() * 64);
-    shColCtx.fillStyle = `rgb(${Math.min(240, shade + 14)}, ${Math.min(230, shade + 4)}, ${Math.max(100, shade - 22)})`;
-    shColCtx.beginPath();
-    shColCtx.arc(px, py, rad, 0, Math.PI * 2);
-    shColCtx.fill();
-    shBmpCtx.fillStyle = `rgb(${145 + Math.floor(rngS() * 65)}, ${145 + Math.floor(rngS() * 65)}, ${145 + Math.floor(rngS() * 65)})`;
-    shBmpCtx.beginPath();
-    shBmpCtx.arc(px, py, rad, 0, Math.PI * 2);
-    shBmpCtx.fill();
-  }
-
-  // 4. PAINTERLY MEADOW GRASS TURF (bright clean neutral so *The Witness* vertex biome shines vividly!)
-  const gSize = 512;
-  const [gColC, gColCtx] = makeCanvas(gSize, gSize);
-  const [gBmpC, gBmpCtx] = makeCanvas(gSize, gSize);
-  const [gRghC, gRghCtx] = makeCanvas(gSize, gSize);
-  const rngG = createRng(7331);
-  gColCtx.fillStyle = '#e7eadc';
-  gColCtx.fillRect(0, 0, gSize, gSize);
-  gBmpCtx.fillStyle = '#808080';
-  gBmpCtx.fillRect(0, 0, gSize, gSize);
-  gRghCtx.fillStyle = '#ececec';
-  gRghCtx.fillRect(0, 0, gSize, gSize);
-
-  // Soft painterly sunlit & meadow-shade patches
-  for (let i = 0; i < 320; i++) {
-    const x = rngG() * gSize;
-    const y = rngG() * gSize;
-    const r = 14 + rngG() * 38;
-    const light = rngG() > 0.48;
-    gColCtx.fillStyle = light ? 'rgba(255, 252, 232, 0.16)' : 'rgba(182, 196, 168, 0.14)';
-    gColCtx.beginPath();
-    gColCtx.arc(x, y, r, 0, Math.PI * 2);
-    gColCtx.fill();
-  }
-  // Delicate painterly grass wisps (clean rhythm without gritty dark noise)
-  for (let i = 0; i < 2800; i++) {
-    const x = rngG() * gSize;
-    const y = rngG() * gSize;
-    const len = 4 + rngG() * 8;
-    const ang = -Math.PI * 0.5 + (rngG() - 0.5) * 1.1;
-    const v = 202 + Math.floor(rngG() * 48);
-    gColCtx.strokeStyle = `rgba(${Math.round(v * 0.96)}, ${v}, ${Math.round(v * 0.88)}, 0.34)`;
-    gColCtx.lineWidth = 1.6;
-    gColCtx.beginPath();
-    gColCtx.moveTo(x, y);
-    gColCtx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
-    gColCtx.stroke();
-
-    const bv = 112 + Math.floor(rngG() * 75);
-    gBmpCtx.strokeStyle = `rgb(${bv},${bv},${bv})`;
-    gBmpCtx.lineWidth = 1.2;
-    gBmpCtx.beginPath();
-    gBmpCtx.moveTo(x, y);
-    gBmpCtx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
-    gBmpCtx.stroke();
-  }
-
-  // 5. CHECKERED START/FINISH LINE (512x128)
-  const [ckC, ckCtx] = makeCanvas(512, 128);
-  const cols = 20;
-  const rows = 4;
-  const cw = 512 / cols;
-  const ch = 128 / rows;
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      ckCtx.fillStyle = (r + c) % 2 === 0 ? '#f2ebdb' : '#343940';
-      ckCtx.fillRect(c * cw, r * ch, cw, ch);
+      const idx = (y * rw + x) * 4;
+      nData[idx] = clampByte((nx * invLen * 0.5 + 0.5) * 255);
+      nData[idx + 1] = clampByte((ny * invLen * 0.5 + 0.5) * 255);
+      nData[idx + 2] = clampByte((nz * invLen * 0.5 + 0.5) * 255);
+      nData[idx + 3] = 255;
     }
   }
-  // Subtle rubber tire scuffs across the checkered line
-  const rngCk = createRng(8821);
-  for (let i = 0; i < 45; i++) {
-    ckCtx.fillStyle = `rgba(38, 42, 48, ${(0.05 + rngCk() * 0.10).toFixed(3)})`;
-    ckCtx.fillRect(rngCk() * 512, rngCk() * 128, 3 + rngCk() * 12, 18 + rngCk() * 60);
+
+  aCtx.putImageData(aImg, 0, 0);
+  nCtx.putImageData(nImg, 0, 0);
+  rCtx.putImageData(rImg, 0, 0);
+  const roadAlbedo = configurePixelTexture(new THREE.CanvasTexture(albedoCanvas), true, maxAniso, 1, 1);
+  const roadNormal = configurePixelTexture(new THREE.CanvasTexture(normalCanvas), false, maxAniso, 1, 1);
+  const roadRoughness = configurePixelTexture(new THREE.CanvasTexture(roughCanvas), false, maxAniso, 1, 1);
+
+  // Matching dark weathered timber deck sides & underside beams
+  const sCanvas = document.createElement('canvas');
+  sCanvas.width = 256;
+  sCanvas.height = 128;
+  const sCtx = sCanvas.getContext('2d')!;
+  const sImg = sCtx.createImageData(256, 128);
+  const sData = sImg.data;
+  for (let y = 0; y < 128; y++) {
+    const beamRow = Math.floor(y / 32);
+    const by = y % 32;
+    for (let x = 0; x < 256; x++) {
+      const grain = Math.sin(by * 0.65 + Math.sin(x * 0.03 + beamRow * 2.1) * 1.8) * 0.5 + 0.5;
+      const seamH = by < 2 || by > 30;
+      const seamV = (x + beamRow * 64) % 128 < 2;
+      const topHighlight = by >= 2 && by < 4;
+      const shade = beamRow === 0 ? 1.06 : beamRow === 3 ? 0.78 : 0.92;
+      const n = (hash2(x * 0.4, y * 0.7) - 0.5) * 9;
+      let r = (104 + grain * 18 + n) * shade;
+      let g = (74 + grain * 13 + n * 0.7) * shade;
+      let b = (49 + grain * 8 + n * 0.5) * shade;
+      if (topHighlight) {
+        r += 12;
+        g += 9;
+        b += 6;
+      }
+      if (seamH || seamV) {
+        r = 44;
+        g = 30;
+        b = 20;
+      }
+      const idx = (y * 256 + x) * 4;
+      sData[idx] = clampByte(r);
+      sData[idx + 1] = clampByte(g);
+      sData[idx + 2] = clampByte(b);
+      sData[idx + 3] = 255;
+    }
   }
-  // Warm terracotta leading bar on bottom edge
-  ckCtx.fillStyle = '#bd5638';
-  ckCtx.fillRect(0, 118, 512, 10);
+  sCtx.putImageData(sImg, 0, 0);
+  const deckSideAlbedo = configurePixelTexture(new THREE.CanvasTexture(sCanvas), true, maxAniso, 1, 1);
 
-  // 6. PIT LANE SPEED LIMIT STENCIL ("60")
-  const [psC, psCtx] = makeCanvas(256, 256);
-  psCtx.clearRect(0, 0, 256, 256);
-  psCtx.strokeStyle = 'rgba(235, 234, 228, 0.88)';
-  psCtx.lineWidth = 10;
-  psCtx.strokeRect(18, 42, 220, 172);
-  psCtx.fillStyle = 'rgba(235, 234, 228, 0.90)';
-  psCtx.font = 'bold 124px "Space Grotesk", Arial, sans-serif';
-  psCtx.textAlign = 'center';
-  psCtx.textBaseline = 'middle';
-  psCtx.fillText('60', 128, 132);
+  const bCanvas = document.createElement('canvas');
+  bCanvas.width = 256;
+  bCanvas.height = 64;
+  const bnCtx = bCanvas.getContext('2d')!;
+  bnCtx.fillStyle = '#1c2430';
+  bnCtx.fillRect(0, 0, 256, 64);
+  bnCtx.fillStyle = '#e24b43';
+  bnCtx.fillRect(0, 0, 256, 8);
+  bnCtx.fillRect(0, 56, 256, 8);
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 16; col++) {
+      bnCtx.fillStyle = (row + col) % 2 === 0 ? '#f4f1ea' : '#1c2430';
+      bnCtx.fillRect(col * 16, 8 + row * 16, 16, 16);
+    }
+  }
+  const finishBanner = configurePixelTexture(new THREE.CanvasTexture(bCanvas), true, maxAniso, 1, 1);
+  finishBanner.wrapS = THREE.ClampToEdgeWrapping;
+  finishBanner.wrapT = THREE.ClampToEdgeWrapping;
 
-  const asphaltMap = finalizeTexture(aColC, true, aniso, 1, 1);
-  const asphaltRoughness = finalizeTexture(aRghC, false, aniso, 1, 1);
-  const asphaltBump = finalizeTexture(aBmpC, false, aniso, 1, 1);
-  const racingLineMap = finalizeTexture(rlColC, true, aniso, 1, 1, THREE.ClampToEdgeWrapping, THREE.RepeatWrapping);
-  const racingLineRoughness = finalizeTexture(rlRghC, false, aniso, 1, 1, THREE.ClampToEdgeWrapping, THREE.RepeatWrapping);
-  const shoulderMap = finalizeTexture(shColC, true, aniso, 1, 1);
-  const shoulderBump = finalizeTexture(shBmpC, false, aniso, 1, 1);
-  const grassMap = finalizeTexture(gColC, true, aniso, 28, 28);
-  const grassBump = finalizeTexture(gBmpC, false, aniso, 28, 28);
-  const grassRoughness = finalizeTexture(gRghC, false, aniso, 28, 28);
-  const checkeredMap = finalizeTexture(ckC, true, aniso, 1, 1, THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping);
-  const pitSpeedMap = finalizeTexture(psC, true, aniso, 1, 1, THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping);
+  const cCanvas = document.createElement('canvas');
+  cCanvas.width = 128;
+  cCanvas.height = 64;
+  const cCtx = cCanvas.getContext('2d')!;
+  cCtx.fillStyle = '#1c2430';
+  cCtx.fillRect(0, 0, 128, 64);
+  cCtx.fillStyle = '#e24b43';
+  cCtx.fillRect(0, 0, 128, 5);
+  cCtx.fillRect(0, 59, 128, 5);
+  cCtx.beginPath();
+  cCtx.moveTo(46, 8);
+  cCtx.lineTo(74, 8);
+  cCtx.lineTo(98, 32);
+  cCtx.lineTo(74, 56);
+  cCtx.lineTo(46, 56);
+  cCtx.lineTo(70, 32);
+  cCtx.closePath();
+  cCtx.fillStyle = '#f2c138';
+  cCtx.fill();
+  cCtx.beginPath();
+  cCtx.moveTo(64, 8);
+  cCtx.lineTo(74, 8);
+  cCtx.lineTo(98, 32);
+  cCtx.lineTo(74, 56);
+  cCtx.lineTo(64, 56);
+  cCtx.lineTo(88, 32);
+  cCtx.closePath();
+  cCtx.fillStyle = '#fff6d2';
+  cCtx.fill();
+  const chevronSign = configurePixelTexture(new THREE.CanvasTexture(cCanvas), true, maxAniso, 1, 1);
+  chevronSign.wrapS = THREE.ClampToEdgeWrapping;
+  chevronSign.wrapT = THREE.ClampToEdgeWrapping;
 
-  const all = [
-    asphaltMap,
-    asphaltRoughness,
-    asphaltBump,
-    racingLineMap,
-    racingLineRoughness,
-    shoulderMap,
-    shoulderBump,
-    grassMap,
-    grassBump,
-    grassRoughness,
-    checkeredMap,
-    pitSpeedMap,
-  ];
+  const gCanvas = document.createElement('canvas');
+  gCanvas.width = 256;
+  gCanvas.height = 256;
+  const gCtx = gCanvas.getContext('2d')!;
+  gCtx.clearRect(0, 0, 256, 256);
+  for (let row = 0; row < 4; row++) {
+    for (let col = 0; col < 13; col++) {
+      const check = (row + col) % 2 === 0;
+      gCtx.fillStyle = check ? 'rgba(244,241,234,0.96)' : 'rgba(28,36,48,0.92)';
+      gCtx.fillRect(24 + col * 16, row * 16, 16, 16);
+    }
+  }
+  gCtx.fillStyle = '#e24b43';
+  gCtx.fillRect(24, 64, 208, 8);
+  gCtx.fillStyle = 'rgba(244,241,234,0.86)';
+  const drawSlot = (sx: number, sy: number) => {
+    gCtx.fillRect(sx, sy, 32, 4);
+    gCtx.fillRect(sx, sy, 4, 20);
+    gCtx.fillRect(sx + 28, sy, 4, 20);
+  };
+  for (let row = 0; row < 3; row++) {
+    drawSlot(56, 96 + row * 48);
+    drawSlot(168, 112 + row * 48);
+  }
+  const startGridDecal = configurePixelTexture(new THREE.CanvasTexture(gCanvas), true, maxAniso, 1, 1);
+  startGridDecal.wrapS = THREE.ClampToEdgeWrapping;
+  startGridDecal.wrapT = THREE.ClampToEdgeWrapping;
 
   return {
-    asphaltMap,
-    asphaltRoughness,
-    asphaltBump,
-    racingLineMap,
-    racingLineRoughness,
-    shoulderMap,
-    shoulderBump,
-    grassMap,
-    grassBump,
-    grassRoughness,
-    checkeredMap,
-    pitSpeedMap,
+    roadAlbedo,
+    roadNormal,
+    roadRoughness,
+    deckSideAlbedo,
+    finishBanner,
+    chevronSign,
+    startGridDecal,
     dispose: () => {
-      all.forEach((t) => t.dispose());
+      roadAlbedo.dispose();
+      roadNormal.dispose();
+      roadRoughness.dispose();
+      deckSideAlbedo.dispose();
+      finishBanner.dispose();
+      chevronSign.dispose();
+      startGridDecal.dispose();
     },
   };
 }

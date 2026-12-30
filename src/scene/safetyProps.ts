@@ -3,7 +3,7 @@ import {
   type CircuitData,
   getTerrainHeight,
   getRoadSurfacePoint,
-} from './trackMath';
+} from './apexTrackMath';
 import {
   buildSafetyLayout,
   circularSpanLength,
