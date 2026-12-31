@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { createSeededRandom } from './seededRandom';
 
-export const GLACIER_FOG_COLOR = '#8ebfdc';
-export const GLACIER_FOG_DENSITY = 0.00024;
+export const GLACIER_FOG_COLOR = '#7eafd0';
+export const GLACIER_FOG_DENSITY = 0.00019;
 
 export interface GlacierSkyRig {
   group: THREE.Group;
@@ -163,8 +163,8 @@ function buildSnowPeakRing(opts: SnowRidgeOptions): THREE.Mesh {
     const ridgedC = 1.0 - Math.abs(Math.cos(a * 19 + p3));
     const swell = 0.5 + 0.5 * Math.sin(a * 3 + p4);
     const normH = Math.max(
-      0.08,
-      Math.min(1.0, Math.pow(ridgedA, 1.5) * 0.36 + Math.pow(ridgedB, 1.8) * 0.30 + Math.pow(ridgedC, 1.9) * 0.18 + swell * 0.16)
+      0.06,
+      Math.min(1.0, Math.pow(ridgedA, 1.25) * 0.42 + Math.pow(ridgedB, 1.55) * 0.34 + Math.pow(ridgedC, 1.7) * 0.2 + swell * 0.12)
     );
     // Subtle saddle dip due north (-Z) so the hero twin alpine spire commands the skyline
     const northAlign = Math.max(0, -Math.sin(a));
@@ -246,7 +246,7 @@ function buildSnowPeakRing(opts: SnowRidgeOptions): THREE.Mesh {
     vertexColors: true,
     roughness: opts.roughness,
     metalness: 0.04,
-    flatShading: false,
+    flatShading: true,
     side: THREE.DoubleSide,
   });
 
@@ -279,10 +279,10 @@ function buildGlacierCrownSpire(): { group: THREE.Group; disposables: Array<{ di
     const pos = geo.attributes.position as THREE.BufferAttribute;
     const cols = new Float32Array(pos.count * 3);
 
-    const cBase = new THREE.Color(0x526e8e);
-    const cSlate = new THREE.Color(0x6c88a8);
-    const cIce = new THREE.Color(0xbce3f7);
-    const cSnow = new THREE.Color(0xf6fbff);
+    const cBase = new THREE.Color(0x31485f);
+    const cSlate = new THREE.Color(0x4a6784);
+    const cIce = new THREE.Color(0x9fd4ee);
+    const cSnow = new THREE.Color(0xf4fbff);
     const tmp = new THREE.Color();
 
     for (let i = 0; i < pos.count; i++) {
@@ -322,7 +322,7 @@ function buildGlacierCrownSpire(): { group: THREE.Group; disposables: Array<{ di
       vertexColors: true,
       roughness: 0.82,
       metalness: 0.06,
-      flatShading: false,
+      flatShading: true,
     });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(posX, posY, posZ);
@@ -462,11 +462,11 @@ export function createGlacierSky(renderer?: THREE.WebGLRenderer, isMobile = fals
     maxHeight: 460,
     angularSegs: isMobile ? 64 : 96,
     seed: 9103,
-    baseColor: 0x567594,
-    rockColor: 0x6f8ca8,
-    snowShadowColor: 0xc2dff2,
-    snowColor: 0xf4fbff,
-    snowLine: 0.48,
+    baseColor: 0x3a536c,
+    rockColor: 0x4d6a86,
+    snowShadowColor: 0x9fc4dc,
+    snowColor: 0xf2f8fc,
+    snowLine: 0.42,
     roughness: 0.88,
     northDipStrength: 0.28,
   });
@@ -478,11 +478,11 @@ export function createGlacierSky(renderer?: THREE.WebGLRenderer, isMobile = fals
     maxHeight: 740,
     angularSegs: isMobile ? 72 : 108,
     seed: 4481,
-    baseColor: 0x86aecf,
-    rockColor: 0x98bdd9,
-    snowShadowColor: 0xd4eaf7,
-    snowColor: 0xf9fdff,
-    snowLine: 0.42,
+    baseColor: 0x5d86a8,
+    rockColor: 0x6f97b6,
+    snowShadowColor: 0xb7d6ea,
+    snowColor: 0xf4fbff,
+    snowLine: 0.38,
     roughness: 0.92,
     northDipStrength: 0.18,
   });
@@ -515,7 +515,7 @@ export function createGlacierSky(renderer?: THREE.WebGLRenderer, isMobile = fals
     }
   }
 
-  const backgroundColor = new THREE.Color('#7eb6d8');
+  const backgroundColor = new THREE.Color('#6aa8cc');
   const fog = new THREE.FogExp2(GLACIER_FOG_COLOR, GLACIER_FOG_DENSITY);
 
   return {

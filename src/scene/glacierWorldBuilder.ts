@@ -119,52 +119,73 @@ function buildSnowSpriteTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Multi-tier frosted alpine pine geometry split cleanly into bark trunk & snow-dusted spruce crown.
+ * Frosted alpine spruce with drooping bough tiers, darker needles, and snow only on the upper crown.
  */
-function buildFrostedPineGeometries(): {
+function buildFrostedPineGeometries(variant: 'tall' | 'young' = 'tall'): {
   trunkGeo: THREE.BufferGeometry;
   foliageGeo: THREE.BufferGeometry;
 } {
-  const trunk = new THREE.CylinderGeometry(0.32, 0.56, 3.8, 6);
-  trunk.translate(0, 1.9, 0);
+  const tall = variant === 'tall';
+  const trunkH = tall ? 4.6 : 2.7;
+  const trunk = new THREE.CylinderGeometry(tall ? 0.26 : 0.2, tall ? 0.64 : 0.44, trunkH, 6);
+  trunk.translate(0, trunkH * 0.5, 0);
 
-  const tier1 = new THREE.ConeGeometry(3.4, 5.2, 7);
-  tier1.translate(0, 4.6, 0);
-  const tier2 = new THREE.ConeGeometry(2.65, 4.6, 7);
-  tier2.translate(0, 7.2, 0);
-  const tier3 = new THREE.ConeGeometry(1.75, 4.0, 7);
-  tier3.translate(0, 9.6, 0);
+  const tiers = tall
+    ? [
+        { r: 3.85, h: 4.3, y: 3.55, dark: 0x14342c, snow: 0xcfe4f0 },
+        { r: 3.15, h: 4.0, y: 5.85, dark: 0x183c34, snow: 0xdcecf6 },
+        { r: 2.4, h: 3.7, y: 8.05, dark: 0x1d463c, snow: 0xe8f4fb },
+        { r: 1.55, h: 3.5, y: 10.15, dark: 0x245248, snow: 0xf4fbff },
+      ]
+    : [
+        { r: 2.55, h: 3.15, y: 2.15, dark: 0x16362e, snow: 0xd5e8f2 },
+        { r: 1.95, h: 2.75, y: 3.75, dark: 0x1c4038, snow: 0xe6f2f8 },
+        { r: 1.22, h: 2.45, y: 5.25, dark: 0x234a40, snow: 0xf3faff },
+      ];
 
-  const colorTier = (geo: THREE.BufferGeometry, darkCol: number, snowCol: number, hMin: number, hSpan: number) => {
+  const colored: THREE.BufferGeometry[] = [];
+  for (const tier of tiers) {
+    const geo = new THREE.ConeGeometry(tier.r, tier.h, 7, 2);
+    geo.translate(0, tier.y, 0);
     const g = geo.toNonIndexed();
     geo.dispose();
     const pos = g.attributes.position as THREE.BufferAttribute;
     const cols = new Float32Array(pos.count * 3);
-    const cDark = new THREE.Color(darkCol);
-    const cSnow = new THREE.Color(snowCol);
+    const cDark = new THREE.Color(tier.dark);
+    const cNeedle = new THREE.Color(tier.dark).offsetHSL(0.01, 0.04, 0.06);
+    const cSnow = new THREE.Color(tier.snow);
     const tmp = new THREE.Color();
+    const y0 = tier.y - tier.h * 0.5;
     for (let i = 0; i < pos.count; i++) {
-      const ny = Math.max(0, Math.min(1, (pos.getY(i) - hMin) / hSpan));
-      // Frost dusts the upper half of each spruce tier cleanly
-      const snowMix = Math.max(0, (ny - 0.42) / 0.58);
-      tmp.copy(cDark).lerp(cSnow, snowMix * 0.88);
+      let x = pos.getX(i);
+      let y = pos.getY(i);
+      let z = pos.getZ(i);
+      const ang = Math.atan2(z, x);
+      const ny = Math.max(0, Math.min(1, (y - y0) / tier.h));
+      const bough = 1 + Math.sin(ang * 3.0 + tier.y) * 0.1 + Math.cos(ang * 5.0) * 0.05;
+      if (ny < 0.42) {
+        x *= bough * 1.08;
+        z *= bough * 1.08;
+        y -= (0.42 - ny) * 0.42;
+      } else {
+        x *= bough;
+        z *= bough;
+      }
+      pos.setXYZ(i, x, y, z);
+      tmp.copy(cDark).lerp(cNeedle, ny * 0.45);
+      const snowMix = Math.max(0, (ny - 0.58) / 0.42);
+      tmp.lerp(cSnow, snowMix * 0.7);
       cols[i * 3] = tmp.r;
       cols[i * 3 + 1] = tmp.g;
       cols[i * 3 + 2] = tmp.b;
     }
     g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
     g.computeVertexNormals();
-    return g;
-  };
+    colored.push(g);
+  }
 
-  const t1 = colorTier(tier1, 0x204248, 0xe8f5fd, 2.0, 5.2);
-  const t2 = colorTier(tier2, 0x254b52, 0xedf7ff, 4.9, 4.6);
-  const t3 = colorTier(tier3, 0x2b555c, 0xf4faff, 7.6, 4.0);
-
-  const merged = mergeGeometries([t1, t2, t3], false);
-  t1.dispose();
-  t2.dispose();
-  t3.dispose();
+  const merged = mergeGeometries(colored, false);
+  for (const g of colored) g.dispose();
   if (!merged) {
     throw new Error('Failed to merge frosted pine crown geometries');
   }
@@ -380,9 +401,9 @@ export function buildGlacierWorld(isMobile = false): GlacierWorldResult {
     let h = sampleRoadClearedY(x, z);
     const info = nearestTrackInfo(x, z);
     const crevasseDist = distToCrevasse(x, z);
-    if (crevasseDist < 52 && info.horizDist > info.halfW + 22) {
-      const bowl = 1 - crevasseDist / 52;
-      h -= bowl * bowl * 18;
+    if (crevasseDist < 42 && info.horizDist > info.halfW + 22) {
+      const bowl = 1 - crevasseDist / 42;
+      h -= bowl * bowl * 16;
     }
     return h;
   };
@@ -395,25 +416,35 @@ export function buildGlacierWorld(isMobile = false): GlacierWorldResult {
   terrainGeo.computeVertexNormals();
 
   const tNorm = terrainGeo.attributes.normal as THREE.BufferAttribute;
-  const cShoreIce = new THREE.Color(0x6eafd4);
-  const cSnowFlat = new THREE.Color(0xdceaf6);
-  const cSnowShade = new THREE.Color(0xa9c6dc);
-  const cSlateRock = new THREE.Color(0x3f5670);
+  const cShoreIce = new THREE.Color(0x2f7eaa);
+  const cWetShore = new THREE.Color(0x4f97bc);
+  const cSnowFlat = new THREE.Color(0xd4e6f2);
+  const cSnowShade = new THREE.Color(0x8eafc6);
+  const cSlateRock = new THREE.Color(0x2c4258);
+  const cGorgeIce = new THREE.Color(0x1d5f86);
   const tmpC = new THREE.Color();
 
   for (let i = 0; i < tPos.count; i++) {
+    const x = tPos.getX(i);
     const y = tPos.getY(i);
+    const z = tPos.getZ(i);
     const ny = tNorm.getY(i);
-    if (y < GLACIER_LAKE_WATER_Y + 3.0) {
-      const f = Math.max(0, Math.min(1, (y - (GLACIER_LAKE_WATER_Y - 2.5)) / 5.5));
-      tmpC.copy(cShoreIce).lerp(cSnowShade, f);
-    } else if (ny < 0.78) {
+    if (y < GLACIER_LAKE_WATER_Y + 1.4) {
+      tmpC.copy(cShoreIce);
+    } else if (y < GLACIER_LAKE_WATER_Y + 5.5) {
+      const f = Math.max(0, Math.min(1, (y - (GLACIER_LAKE_WATER_Y + 1.4)) / 4.1));
+      tmpC.copy(cWetShore).lerp(cSnowShade, f);
+    } else if (ny < 0.74) {
       // Exposed cool blue-slate rock strata on steeper alpine slopes
-      const rockMix = Math.max(0, Math.min(1, (0.78 - ny) / 0.24));
-      tmpC.copy(cSnowShade).lerp(cSlateRock, rockMix * 0.88);
+      const rockMix = Math.max(0, Math.min(1, (0.74 - ny) / 0.26));
+      tmpC.copy(cSnowShade).lerp(cSlateRock, rockMix * 0.92);
     } else {
       const altMix = Math.max(0, Math.min(1, (y - GLACIER_LAKE_WATER_Y) / 95));
-      tmpC.copy(cSnowShade).lerp(cSnowFlat, 0.35 + altMix * 0.65);
+      tmpC.copy(cSnowShade).lerp(cSnowFlat, 0.28 + altMix * 0.72);
+    }
+    const gorge = distToCrevasse(x, z);
+    if (gorge < 16) {
+      tmpC.lerp(cGorgeIce, (1 - gorge / 16) * 0.35);
     }
     tCols[i * 3] = tmpC.r;
     tCols[i * 3 + 1] = tmpC.g;
@@ -436,11 +467,11 @@ export function buildGlacierWorld(isMobile = false): GlacierWorldResult {
   const crevasseGroup = new THREE.Group();
   crevasseGroup.name = 'GlacierCrevasse';
   const crevasseFloorMat = new THREE.MeshStandardMaterial({
-    color: 0x061624,
-    roughness: 0.34,
+    color: 0x04121c,
+    roughness: 0.32,
     metalness: 0.12,
-    emissive: 0x08304c,
-    emissiveIntensity: 0.32,
+    emissive: 0x072c46,
+    emissiveIntensity: 0.22,
     side: THREE.DoubleSide,
     flatShading: true,
   });
@@ -470,55 +501,64 @@ export function buildGlacierWorld(isMobile = false): GlacierWorldResult {
     wallIdx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
   };
 
-  for (let i = 0; i < crevasseCenters.length; i++) {
-    const c = crevasseCenters[i];
-    const prev = crevasseCenters[Math.max(0, i - 1)];
-    const next = crevasseCenters[Math.min(crevasseCenters.length - 1, i + 1)];
+  const crevasseProfile = crevasseCenters.map((c, i) => {
+    const jag = Math.sin(i * 0.42) * 0.7 + Math.sin(i * 0.17 + 1.2) * 0.45;
+    const rimY = sampleRoadClearedY(c.x, c.z);
+    return {
+      x: c.x,
+      z: c.z,
+      rimY,
+      floorY: rimY - 10.6 - Math.sin(i * 0.31) * 0.4,
+      lipY: rimY + 3.8 + Math.max(0, jag) * 0.4,
+      inner: 9.8 + jag,
+      outer: 14.6 + jag * 0.3,
+    };
+  });
+
+  for (let i = 0; i < crevasseProfile.length; i++) {
+    const c = crevasseProfile[i];
+    const prev = crevasseProfile[Math.max(0, i - 1)];
+    const next = crevasseProfile[Math.min(crevasseProfile.length - 1, i + 1)];
     const tx = next.x - prev.x;
     const tz = next.z - prev.z;
     const len = Math.hypot(tx, tz) || 1;
     const px = -tz / len;
     const pz = tx / len;
-    const rimY = sampleRoadClearedY(c.x, c.z);
-    const floorY = rimY - 9.2;
-    const lipY = rimY + 3.4;
-    const inner = 9.5;
-    const outer = 14.2;
     floorPos.push(
-      c.x + px * inner, floorY, c.z + pz * inner,
-      c.x - px * inner, floorY, c.z - pz * inner
+      c.x + px * c.inner, c.floorY, c.z + pz * c.inner,
+      c.x - px * c.inner, c.floorY, c.z - pz * c.inner
     );
-    if (i < crevasseCenters.length - 1) {
+    if (i < crevasseProfile.length - 1) {
       const i0 = i * 2;
       floorIdx.push(i0, i0 + 1, i0 + 2, i0 + 1, i0 + 3, i0 + 2);
     }
 
-    if (i === crevasseCenters.length - 1) continue;
-    const n = crevasseCenters[i + 1];
-    const nPrev = crevasseCenters[i];
-    const nNext = crevasseCenters[Math.min(crevasseCenters.length - 1, i + 2)];
+    if (i === crevasseProfile.length - 1) continue;
+    const n = crevasseProfile[i + 1];
+    const nPrev = crevasseProfile[i];
+    const nNext = crevasseProfile[Math.min(crevasseProfile.length - 1, i + 2)];
     const ntx = nNext.x - nPrev.x;
     const ntz = nNext.z - nPrev.z;
     const nlen = Math.hypot(ntx, ntz) || 1;
     const npx = -ntz / nlen;
     const npz = ntx / nlen;
-    const nRimY = sampleRoadClearedY(n.x, n.z);
-    const nFloorY = nRimY - 9.2;
-    const nLipY = nRimY + 3.4;
+    const midY = c.floorY + (c.lipY - c.floorY) * 0.46;
+    const nMidY = n.floorY + (n.lipY - n.floorY) * 0.46;
 
     for (const side of [-1, 1]) {
-      const ix = c.x + px * side * inner;
-      const iz = c.z + pz * side * inner;
-      const ox = c.x + px * side * outer;
-      const oz = c.z + pz * side * outer;
-      const nix = n.x + npx * side * inner;
-      const niz = n.z + npz * side * inner;
-      const nox = n.x + npx * side * outer;
-      const noz = n.z + npz * side * outer;
-      // Inner cliff face, outer snow face, and top lip.
-      pushWallQuad(ix, floorY, iz, nix, nFloorY, niz, ix, lipY, iz, nix, nLipY, niz);
-      pushWallQuad(ox, rimY - 1.2, oz, nox, nRimY - 1.2, noz, ox, lipY, oz, nox, nLipY, noz);
-      pushWallQuad(ix, lipY, iz, nix, nLipY, niz, ox, lipY, oz, nox, nLipY, noz);
+      const ix = c.x + px * side * c.inner;
+      const iz = c.z + pz * side * c.inner;
+      const ox = c.x + px * side * c.outer;
+      const oz = c.z + pz * side * c.outer;
+      const nix = n.x + npx * side * n.inner;
+      const niz = n.z + npz * side * n.inner;
+      const nox = n.x + npx * side * n.outer;
+      const noz = n.z + npz * side * n.outer;
+      // Inner cliff in two bands so the ice strata read from the Crevasse camera.
+      pushWallQuad(ix, c.floorY, iz, nix, n.floorY, niz, ix, midY, iz, nix, nMidY, niz);
+      pushWallQuad(ix, midY, iz, nix, nMidY, niz, ix, c.lipY, iz, nix, n.lipY, niz);
+      pushWallQuad(ox, c.rimY - 1.6, oz, nox, n.rimY - 1.6, noz, ox, c.lipY, oz, nox, n.lipY, noz);
+      pushWallQuad(ix, c.lipY, iz, nix, n.lipY, niz, ox, c.lipY, oz, nox, n.lipY, noz);
     }
   }
 
@@ -541,18 +581,20 @@ export function buildGlacierWorld(isMobile = false): GlacierWorldResult {
 
   // --- 3. Architectural Bridge Piers under Elevated Track Sections ---
   const pierMat = new THREE.MeshStandardMaterial({
-    color: 0x7e96ae,
-    roughness: 0.76,
-    metalness: 0.14,
+    color: 0x4a6278,
+    roughness: 0.78,
+    metalness: 0.12,
+    flatShading: true,
   });
   const collarMat = new THREE.MeshStandardMaterial({
-    color: 0xd8ebf8,
-    roughness: 0.68,
+    color: 0xb7d4e6,
+    roughness: 0.62,
     metalness: 0.08,
+    flatShading: true,
   });
-  const pierCapGeo = new THREE.BoxGeometry(11.5, 2.2, 4.4);
-  const pierShaftGeo = new THREE.CylinderGeometry(2.1, 3.1, 1.0, 8);
-  const pierCollarGeo = new THREE.CylinderGeometry(4.2, 5.2, 2.6, 8);
+  const pierCapGeo = new THREE.BoxGeometry(13.8, 2.8, 5.6);
+  const pierShaftGeo = new THREE.CylinderGeometry(3.15, 4.55, 1.0, 8);
+  const pierCollarGeo = new THREE.CylinderGeometry(5.6, 7.1, 3.4, 8);
   disposables.push(pierMat, collarMat, pierCapGeo, pierShaftGeo, pierCollarGeo);
 
   const pierCount = 30;
@@ -572,7 +614,7 @@ export function buildGlacierWorld(isMobile = false): GlacierWorldResult {
     shaft.position.set(f.position.x, baseSurfaceY + (span - 0.5) * 0.5, f.position.z);
 
     const collar = new THREE.Mesh(pierCollarGeo, collarMat);
-    collar.position.set(f.position.x, baseSurfaceY + 1.1, f.position.z);
+    collar.position.set(f.position.x, baseSurfaceY + 1.4, f.position.z);
 
     group.add(cap, shaft, collar);
   }
@@ -653,46 +695,134 @@ export function buildGlacierWorld(isMobile = false): GlacierWorldResult {
   spireInst.computeBoundingSphere();
   group.add(spireInst);
 
-  // --- 5. Frosted Alpine Pines (single unified instanced method!) ---
-  const { trunkGeo, foliageGeo } = buildFrostedPineGeometries();
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4b3b30, roughness: 0.92, metalness: 0.0 });
-  const foliageMat = new THREE.MeshStandardMaterial({
-    vertexColors: true,
-    roughness: 0.86,
-    metalness: 0.02,
-    flatShading: false,
-  });
-  disposables.push(trunkGeo, foliageGeo, trunkMat, foliageMat);
-
-  const targetPines = isMobile ? 110 : 190;
-  const pineData: Array<{ pos: THREE.Vector3; yaw: number; scale: number; tint: THREE.Color }> = [];
-  for (let attempt = 0; attempt < targetPines * 14 && pineData.length < targetPines; attempt++) {
-    const ang = rand() * Math.PI * 2;
-    const rad = 280 + rand() * 580;
-    const x = Math.cos(ang) * rad;
-    const z = Math.sin(ang) * rad;
-    const info = nearestTrackInfo(x, z);
-    if (info.horizDist < info.halfW + 18) continue;
-    if (distToCrevasse(x, z) < 44) continue;
-    const gy = sampleGroundY(x, z);
-    if (gy < GLACIER_LAKE_WATER_Y + 3.2 || gy > 72) continue;
-    const scale = 0.85 + rand() * 1.15;
-    pineData.push({
-      pos: new THREE.Vector3(x, gy - 0.5, z),
-      yaw: rand() * Math.PI * 2,
-      scale,
-      tint: new THREE.Color().setHSL(0.46 + (rand() - 0.5) * 0.05, 0.28 + rand() * 0.12, 0.58 + (rand() - 0.5) * 0.12),
-    });
+  // Broken ice seracs along the crevasse lips so the gorge reads as fractured glacier ice.
+  const seracGeo = buildIceSpireGeometry(772);
+  disposables.push(seracGeo);
+  const seracData: Array<{ pos: THREE.Vector3; rot: THREE.Euler; scale: THREE.Vector3; color: THREE.Color }> = [];
+  for (let i = 2; i < crevasseCenters.length - 2; i += 2) {
+    const c = crevasseCenters[i];
+    const prev = crevasseCenters[i - 1];
+    const next = crevasseCenters[i + 1];
+    const tx = next.x - prev.x;
+    const tz = next.z - prev.z;
+    const len = Math.hypot(tx, tz) || 1;
+    const px = -tz / len;
+    const pz = tx / len;
+    let farSide = 1;
+    let farDist = -1;
+    for (const side of [-1, 1]) {
+      const info = nearestTrackInfo(c.x + px * side * 20, c.z + pz * side * 20);
+      if (info.horizDist > farDist) {
+        farDist = info.horizDist;
+        farSide = side;
+      }
+    }
+    for (const side of [-1, 1]) {
+      const far = side === farSide;
+      const lat = far ? 16.2 + rand() * 1.4 : 14.4 + rand() * 1.0;
+      const x = c.x + px * side * lat;
+      const z = c.z + pz * side * lat;
+      const info = nearestTrackInfo(x, z);
+      if (info.horizDist < info.halfW + 20) continue;
+      const gy = sampleGroundY(x, z);
+      const h = far ? 7.2 + rand() * 4.2 : 4.0 + rand() * 2.2;
+      const rad = h * (0.16 + rand() * 0.06);
+      seracData.push({
+        pos: new THREE.Vector3(x, gy - 0.6, z),
+        rot: new THREE.Euler((rand() - 0.5) * 0.28, rand() * Math.PI * 2, (rand() - 0.5) * 0.22),
+        scale: new THREE.Vector3(rad, h, rad * 0.86),
+        color: new THREE.Color().setHSL(0.54, 0.34, far ? 0.78 : 0.84),
+      });
+    }
+  }
+  if (seracData.length > 0) {
+    const seracInst = new THREE.InstancedMesh(seracGeo, spireMat, seracData.length);
+    for (let i = 0; i < seracData.length; i++) {
+      const sd = seracData[i];
+      dummy.position.copy(sd.pos);
+      dummy.rotation.copy(sd.rot);
+      dummy.scale.copy(sd.scale);
+      dummy.updateMatrix();
+      seracInst.setMatrixAt(i, dummy.matrix);
+      seracInst.setColorAt(i, sd.color);
+    }
+    seracInst.instanceMatrix.needsUpdate = true;
+    if (seracInst.instanceColor) seracInst.instanceColor.needsUpdate = true;
+    seracInst.computeBoundingSphere();
+    group.add(seracInst);
   }
 
-  if (pineData.length > 0) {
-    const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, pineData.length);
-    const crownInst = new THREE.InstancedMesh(foliageGeo, foliageMat, pineData.length);
-    for (let i = 0; i < pineData.length; i++) {
-      const pd = pineData[i];
+  // --- 5. Frosted Alpine Pines, clustered into shoreline and ridge groves ---
+  const tallPine = buildFrostedPineGeometries('tall');
+  const youngPine = buildFrostedPineGeometries('young');
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x3d2f26, roughness: 0.92, metalness: 0.0 });
+  const foliageMat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.84,
+    metalness: 0.02,
+    flatShading: true,
+  });
+  disposables.push(tallPine.trunkGeo, tallPine.foliageGeo, youngPine.trunkGeo, youngPine.foliageGeo, trunkMat, foliageMat);
+
+  type PineInstance = { pos: THREE.Vector3; yaw: number; lean: number; scale: number; wide: number; tint: THREE.Color };
+  const tallPines: PineInstance[] = [];
+  const youngPines: PineInstance[] = [];
+  const pineClear = (x: number, z: number): number | null => {
+    const info = nearestTrackInfo(x, z);
+    if (info.horizDist < info.halfW + 18) return null;
+    if (distToCrevasse(x, z) < 46) return null;
+    const gy = sampleGroundY(x, z);
+    if (gy < GLACIER_LAKE_WATER_Y + 4.0 || gy > 78) return null;
+    return gy;
+  };
+  const pushPine = (x: number, z: number, young: boolean) => {
+    const gy = pineClear(x, z);
+    if (gy === null) return;
+    const bucket = young ? youngPines : tallPines;
+    bucket.push({
+      pos: new THREE.Vector3(x, gy - 0.45, z),
+      yaw: rand() * Math.PI * 2,
+      lean: (rand() - 0.5) * 0.08,
+      scale: young ? 0.78 + rand() * 0.55 : 0.92 + rand() * 1.05,
+      wide: 0.88 + rand() * 0.28,
+      tint: new THREE.Color().setHSL(0.42 + (rand() - 0.5) * 0.04, 0.34 + rand() * 0.12, 0.42 + (rand() - 0.5) * 0.1),
+    });
+  };
+
+  const groveCount = isMobile ? 16 : 26;
+  for (let g = 0; g < groveCount; g++) {
+    const ang = (g / groveCount) * Math.PI * 2 + rand() * 0.18;
+    const rad = 300 + rand() * 420;
+    const cx = Math.cos(ang) * rad;
+    const cz = Math.sin(ang) * rad;
+    const members = 5 + Math.floor(rand() * 6);
+    for (let m = 0; m < members; m++) {
+      const ox = (rand() - 0.5) * 46;
+      const oz = (rand() - 0.5) * 46;
+      pushPine(cx + ox, cz + oz, rand() < 0.38);
+    }
+  }
+
+  const scatterTarget = isMobile ? 40 : 70;
+  for (let attempt = 0; attempt < scatterTarget * 12 && tallPines.length + youngPines.length < groveCount * 6 + scatterTarget; attempt++) {
+    const ang = rand() * Math.PI * 2;
+    const rad = 270 + rand() * 620;
+    pushPine(Math.cos(ang) * rad, Math.sin(ang) * rad, rand() < 0.32);
+  }
+
+  const plantPines = (
+    pines: PineInstance[],
+    trunkGeo: THREE.BufferGeometry,
+    foliageGeo: THREE.BufferGeometry
+  ) => {
+    if (pines.length === 0) return;
+    const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, pines.length);
+    const crownInst = new THREE.InstancedMesh(foliageGeo, foliageMat, pines.length);
+    for (let i = 0; i < pines.length; i++) {
+      const pd = pines[i];
       dummy.position.copy(pd.pos);
-      dummy.rotation.set(0, pd.yaw, 0);
-      dummy.scale.setScalar(pd.scale);
+      dummy.rotation.set(pd.lean, pd.yaw, pd.lean * 0.6);
+      dummy.scale.set(pd.scale * pd.wide, pd.scale, pd.scale * pd.wide);
       dummy.updateMatrix();
       trunkInst.setMatrixAt(i, dummy.matrix);
       crownInst.setMatrixAt(i, dummy.matrix);
@@ -704,7 +834,9 @@ export function buildGlacierWorld(isMobile = false): GlacierWorldResult {
     trunkInst.computeBoundingSphere();
     crownInst.computeBoundingSphere();
     group.add(trunkInst, crownInst);
-  }
+  };
+  plantPines(tallPines, tallPine.trunkGeo, tallPine.foliageGeo);
+  plantPines(youngPines, youngPine.trunkGeo, youngPine.foliageGeo);
 
   // --- 6. Snow-Dusted Slate Boulders along shorelines & ridges ---
   const boulderGeo = buildSnowBoulderGeometry();
@@ -712,7 +844,7 @@ export function buildGlacierWorld(isMobile = false): GlacierWorldResult {
     vertexColors: true,
     roughness: 0.88,
     metalness: 0.04,
-    flatShading: false,
+    flatShading: true,
   });
   disposables.push(boulderGeo, boulderMat);
 
@@ -748,6 +880,47 @@ export function buildGlacierWorld(isMobile = false): GlacierWorldResult {
     bInst.instanceMatrix.needsUpdate = true;
     bInst.computeBoundingSphere();
     group.add(bInst);
+  }
+
+  // Clustered shoreline boulders and low ice chunks where the lake meets the snow bank.
+  const shoreChunkCount = isMobile ? 28 : 48;
+  const shoreChunks: Array<{ pos: THREE.Vector3; rot: THREE.Euler; scale: THREE.Vector3 }> = [];
+  for (let i = 0; i < shoreChunkCount * 4 && shoreChunks.length < shoreChunkCount; i++) {
+    const ang = rand() * Math.PI * 2;
+    let shore: { x: number; z: number; y: number } | null = null;
+    for (let r = 170; r < 430; r += 6) {
+      const x = Math.cos(ang) * r;
+      const z = Math.sin(ang) * r;
+      const y = sampleGroundY(x, z);
+      if (y > GLACIER_LAKE_WATER_Y + 0.8) {
+        shore = { x, z, y };
+        break;
+      }
+    }
+    if (!shore) continue;
+    const info = nearestTrackInfo(shore.x, shore.z);
+    if (info.horizDist < info.halfW + 16) continue;
+    if (distToCrevasse(shore.x, shore.z) < 42) continue;
+    const s = 2.4 + rand() * 4.6;
+    shoreChunks.push({
+      pos: new THREE.Vector3(shore.x + (rand() - 0.5) * 8, shore.y - s * 0.18, shore.z + (rand() - 0.5) * 8),
+      rot: new THREE.Euler(rand() * 0.4, rand() * Math.PI * 2, rand() * 0.35),
+      scale: new THREE.Vector3(s * (1.1 + rand() * 0.5), s * (0.42 + rand() * 0.28), s * (0.9 + rand() * 0.4)),
+    });
+  }
+  if (shoreChunks.length > 0) {
+    const shoreInst = new THREE.InstancedMesh(boulderGeo, boulderMat, shoreChunks.length);
+    for (let i = 0; i < shoreChunks.length; i++) {
+      const sc = shoreChunks[i];
+      dummy.position.copy(sc.pos);
+      dummy.rotation.copy(sc.rot);
+      dummy.scale.copy(sc.scale);
+      dummy.updateMatrix();
+      shoreInst.setMatrixAt(i, dummy.matrix);
+    }
+    shoreInst.instanceMatrix.needsUpdate = true;
+    shoreInst.computeBoundingSphere();
+    group.add(shoreInst);
   }
 
   // Batch static support piers cleanly into two draw calls

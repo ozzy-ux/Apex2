@@ -454,11 +454,11 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
       skyRig.keyLight.position.set(480, 500, -720);
       skyRig.hemiLight.color.setHex(0x8ec8ee);
       skyRig.hemiLight.groundColor.setHex(0x3f5870);
-      skyRig.hemiLight.intensity = 1.22;
+      skyRig.hemiLight.intensity = 1.08;
       skyRig.rimLight.color.setHex(0x6fd4f5);
-      skyRig.rimLight.intensity = 0.78;
+      skyRig.rimLight.intensity = 0.72;
       skyRig.rimLight.position.set(-460, 260, 560);
-      renderer.toneMappingExposure = 1.01;
+      renderer.toneMappingExposure = 0.98;
     }
 
     // Tight texel-snapped directional road shadows across all arenas (desktop hardware WebGL only)
