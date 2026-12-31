@@ -23,11 +23,13 @@ function canyonFloorHeightAt(x: number, z: number): number {
   const cz = z - 95;
   const r = Math.hypot(cx, cz);
 
-  // Subtle multi-octave dune/wash undulation
+  // Multi-scale dune/wash undulation so the basin floor is not a flat sheet
   const undul =
     Math.sin(x * 0.0042 + z * 0.0028) * 6.5 +
     Math.cos(x * 0.0091 - z * 0.0074) * 3.8 +
-    Math.sin((x + z) * 0.0019) * 9.0;
+    Math.sin((x + z) * 0.0019) * 9.0 +
+    Math.sin(x * 0.017 + z * 0.013) * 2.6 +
+    Math.cos(x * 0.029 - z * 0.021) * 1.7;
 
   // Recessed dry canyon wash meandering south-to-north straight toward the giant horizon planet
   const washCenterX = 115 + Math.sin(z * 0.0032) * 145;
@@ -358,69 +360,147 @@ function createMesaTextures(maxAnisotropy = 4): MesaTextures {
   frc.height = fhs;
   const frctx = frc.getContext('2d')!;
 
-  fctx.fillStyle = '#d8cfd6';
+  fctx.fillStyle = '#cbb8ae';
   fctx.fillRect(0, 0, fs, fs);
   fhctx.fillStyle = 'rgb(128,128,128)';
   fhctx.fillRect(0, 0, fhs, fhs);
-  frctx.fillStyle = 'rgb(232,232,232)';
+  frctx.fillStyle = 'rgb(228,228,228)';
   frctx.fillRect(0, 0, fhs, fhs);
 
-  // Periodic wind-blown dune ripples (seamless in X and Y!)
-  const rippleCount = 24;
-  for (let i = 0; i < rippleCount; i++) {
-    const baseY = (i / rippleCount) * fs;
-    const p1 = rand() * Math.PI * 2;
-    const amp = 4 + rand() * 5;
-    const freq = 2 + (i % 2);
-    const drawRipple = (targetCtx: CanvasRenderingContext2D, scale: number, lw: number, style: string) => {
-      targetCtx.beginPath();
-      for (let s = 0; s <= 32; s++) {
-        const u = s / 32;
-        const x = u * fs * scale;
-        const y = (baseY + Math.sin(u * Math.PI * 2 * freq + p1) * amp) * scale;
-        if (s === 0) targetCtx.moveTo(x, y);
-        else targetCtx.lineTo(x, y);
+  // Seamless multi-scale sand breakup: broad dunes, silt patches, and short wash streaks.
+  // Integer harmonics keep the tile wrapping without a repeating corduroy ripple.
+  const sandNoise = (x: number, y: number, size: number): number => {
+    const u = (x / size) * Math.PI * 2;
+    const v = (y / size) * Math.PI * 2;
+    return (
+      Math.sin(u * 2 + Math.sin(v * 3) * 1.35) * 0.34 +
+      Math.sin(v * 3 - Math.sin(u * 2) * 1.15) * 0.26 +
+      Math.sin((u + v) * 5 + 0.7) * 0.18 +
+      Math.sin(u * 7 - v * 4 + 1.4) * 0.12 +
+      Math.sin(u * 11 + v * 9) * 0.1
+    );
+  };
+
+  const floorImg = fctx.getImageData(0, 0, fs, fs);
+  const heightImg = fhctx.getImageData(0, 0, fhs, fhs);
+  const roughImg = frctx.getImageData(0, 0, fhs, fhs);
+  for (let y = 0; y < fs; y++) {
+    for (let x = 0; x < fs; x++) {
+      const n = sandNoise(x, y, fs);
+      const n2 = sandNoise(x + 37, y + 19, fs);
+      const warm = 0.5 + n * 0.5;
+      const i = (y * fs + x) * 4;
+      floorImg.data[i] = Math.round(176 + warm * 42 + n2 * 10);
+      floorImg.data[i + 1] = Math.round(148 + warm * 28 + n * 8);
+      floorImg.data[i + 2] = Math.round(142 + (1 - warm) * 22);
+      floorImg.data[i + 3] = 255;
+    }
+  }
+  fctx.putImageData(floorImg, 0, 0);
+
+  for (let y = 0; y < fhs; y++) {
+    for (let x = 0; x < fhs; x++) {
+      const n = sandNoise(x, y, fhs);
+      const h = Math.round(128 + n * 28);
+      const r = Math.round(214 + n * 18);
+      const i = (y * fhs + x) * 4;
+      heightImg.data[i] = h;
+      heightImg.data[i + 1] = h;
+      heightImg.data[i + 2] = h;
+      heightImg.data[i + 3] = 255;
+      roughImg.data[i] = r;
+      roughImg.data[i + 1] = r;
+      roughImg.data[i + 2] = r;
+      roughImg.data[i + 3] = 255;
+    }
+  }
+  fhctx.putImageData(heightImg, 0, 0);
+  frctx.putImageData(roughImg, 0, 0);
+
+  // Broad silt and dune patches, wrapped so the tile stays seamless
+  for (let i = 0; i < 48; i++) {
+    const cx = rand() * fs;
+    const cy = rand() * fs;
+    const rx = 28 + rand() * 90;
+    const ry = 16 + rand() * 48;
+    const warm = rand() > 0.42;
+    const fill = warm
+      ? `rgba(214, 164, 128, ${(0.08 + rand() * 0.1).toFixed(2)})`
+      : `rgba(92, 62, 78, ${(0.07 + rand() * 0.09).toFixed(2)})`;
+    const hFill = warm ? 'rgba(168,168,168,0.16)' : 'rgba(92,92,92,0.16)';
+    const pad = Math.max(rx, ry);
+    for (let ox = -1; ox <= 1; ox++) {
+      const tx = cx + ox * fs;
+      if (tx + pad < 0 || tx - pad > fs) continue;
+      for (let oy = -1; oy <= 1; oy++) {
+        const ty = cy + oy * fs;
+        if (ty + pad < 0 || ty - pad > fs) continue;
+        fctx.fillStyle = fill;
+        fctx.beginPath();
+        fctx.ellipse(tx, ty, rx, ry, rand() * 0.8, 0, Math.PI * 2);
+        fctx.fill();
+        fhctx.fillStyle = hFill;
+        fhctx.beginPath();
+        fhctx.ellipse(tx * (fhs / fs), ty * (fhs / fs), rx * (fhs / fs), ry * (fhs / fs), 0, 0, Math.PI * 2);
+        fhctx.fill();
       }
+    }
+  }
+
+  // Short, broken wind streaks instead of full-width ripple bands
+  for (let i = 0; i < 70; i++) {
+    const x0 = rand() * fs;
+    const y0 = rand() * fs;
+    const len = 18 + rand() * 46;
+    const ang = (rand() - 0.5) * 0.55;
+    const drawStreak = (targetCtx: CanvasRenderingContext2D, scale: number, style: string, lw: number) => {
+      targetCtx.beginPath();
+      targetCtx.moveTo(x0 * scale, y0 * scale);
+      targetCtx.quadraticCurveTo(
+        (x0 + len * 0.5) * scale,
+        (y0 + Math.sin(ang) * 8) * scale,
+        (x0 + len) * scale,
+        (y0 + Math.sin(ang * 2) * 5) * scale
+      );
       targetCtx.strokeStyle = style;
       targetCtx.lineWidth = lw;
       targetCtx.stroke();
     };
-    drawRipple(fctx, 1, 5.5, 'rgba(255,244,234,0.09)');
-    drawRipple(fhctx, fhs / fs, 3.2, 'rgba(182,182,182,0.42)');
-    drawRipple(frctx, fhs / fs, 3.0, 'rgba(202,202,202,0.35)');
+    drawStreak(fctx, 1, 'rgba(255,236,214,0.07)', 2.2);
+    drawStreak(fhctx, fhs / fs, 'rgba(168,168,168,0.22)', 1.6);
   }
 
   // Scattered gravel pebbles & dust grain
-  for (let i = 0; i < 4800; i++) {
+  for (let i = 0; i < 6200; i++) {
     const x = rand() * fs;
     const y = rand() * fs;
-    const sz = rand() < 0.85 ? 1.5 : 2.8;
+    const sz = rand() < 0.82 ? 1.5 : 2.8;
     const light = rand() > 0.5;
-    fctx.fillStyle = light ? 'rgba(255,242,226,0.09)' : 'rgba(64,42,68,0.12)';
+    fctx.fillStyle = light ? 'rgba(255,236,214,0.1)' : 'rgba(72,46,58,0.13)';
     fctx.fillRect(x, y, sz, sz);
-    fhctx.fillStyle = light ? 'rgba(188,188,188,0.28)' : 'rgba(72,72,72,0.28)';
+    fhctx.fillStyle = light ? 'rgba(176,176,176,0.24)' : 'rgba(84,84,84,0.24)';
     fhctx.fillRect(x * (fhs / fs), y * (fhs / fs), sz * 0.55, sz * 0.55);
   }
 
-  const floorNormalCanvas = buildNormalMapCanvas(fhc, 1.85);
+  const floorNormalCanvas = buildNormalMapCanvas(fhc, 1.35);
 
   const floorMap = new THREE.CanvasTexture(fc);
   floorMap.colorSpace = THREE.SRGBColorSpace;
   floorMap.wrapS = THREE.RepeatWrapping;
   floorMap.wrapT = THREE.RepeatWrapping;
-  floorMap.repeat.set(14, 14);
+  floorMap.repeat.set(9, 9);
   floorMap.anisotropy = aniso;
 
   const floorNormal = new THREE.CanvasTexture(floorNormalCanvas);
   floorNormal.wrapS = THREE.RepeatWrapping;
   floorNormal.wrapT = THREE.RepeatWrapping;
-  floorNormal.repeat.set(14, 14);
+  floorNormal.repeat.set(9, 9);
   floorNormal.anisotropy = Math.min(4, aniso);
 
   const floorRoughness = new THREE.CanvasTexture(frc);
   floorRoughness.wrapS = THREE.RepeatWrapping;
   floorRoughness.wrapT = THREE.RepeatWrapping;
-  floorRoughness.repeat.set(14, 14);
+  floorRoughness.repeat.set(9, 9);
   floorRoughness.anisotropy = 2;
 
   return {
@@ -441,8 +521,11 @@ function createMesaTextures(maxAnisotropy = 4): MesaTextures {
   };
 }
 
+type MesaStyle = 'stack' | 'butte' | 'table' | 'eroded' | 'hoodoo';
+
 /**
  * Generates a sculpted, stratified red-rock mesa anchored at bottom-center (y = 0).
+ * Styles break the stacked-cylinder silhouette: sheer buttes, broad tables, eroded faces, and hoodoos.
  * Uses smooth curved vertical erosion flutes with duplicated ring vertices at ledge lips
  * so horizontal bedding shelves stay razor-sharp while cylindrical sides shade smoothly!
  */
@@ -453,7 +536,8 @@ function buildStratifiedMesaGeometry(
   sides: number,
   aspectX = 1.0,
   aspectZ = 1.0,
-  tierCount = 3
+  tierCount = 3,
+  style: MesaStyle = 'stack'
 ): THREE.BufferGeometry {
   const rand = createSeededRandom(seed);
 
@@ -462,37 +546,80 @@ function buildStratifiedMesaGeometry(
   const p2 = rand() * Math.PI * 2;
   const p3 = rand() * Math.PI * 2;
   const flutePhase = rand() * Math.PI * 2;
+  const biteAng = rand() * Math.PI * 2;
+  const biteWidth = 0.48 + rand() * 0.42;
+  const alcoveAng = rand() * Math.PI * 2;
+  const macroAmp = style === 'hoodoo' ? 0.12 : style === 'table' ? 0.22 : 0.28;
 
   const radialShapeAt = (angle: number, yf: number): number => {
     const macro =
       1.0 +
-      Math.sin(angle * 2.0 + p1) * 0.14 +
-      Math.cos(angle * 3.0 + p2) * 0.1 +
-      Math.sin(angle * 5.0 + p3) * 0.055;
+      Math.sin(angle * 2.0 + p1) * macroAmp +
+      Math.cos(angle * 3.0 + p2) * (macroAmp * 0.62) +
+      Math.sin(angle * 5.0 + p3) * (macroAmp * 0.38);
     // Vertical erosion ribs stronger on sheer cliff walls than flat talus apron
     const cliffWeight = smoothstep(0.12, 0.35, yf) * (1 - smoothstep(0.92, 1.0, yf) * 0.45);
-    const flute = Math.pow(Math.abs(Math.sin(angle * 7.0 + flutePhase + yf * 0.85)), 0.7) * 0.07 - 0.035;
-    return Math.max(0.58, macro + flute * cliffWeight);
+    const fluteAmp = style === 'hoodoo' ? 0.11 : 0.09;
+    const flute = Math.pow(Math.abs(Math.sin(angle * 7.0 + flutePhase + yf * 0.85)), 0.7) * fluteAmp - fluteAmp * 0.45;
+    let shape = macro + flute * cliffWeight;
+
+    if (style === 'eroded' || style === 'butte') {
+      const d = Math.cos(angle - biteAng);
+      const bite = Math.max(0, (d - (1 - biteWidth)) / Math.max(0.2, biteWidth));
+      const biteAmt = style === 'eroded' ? 0.36 : 0.16;
+      shape *= 1 - Math.pow(Math.min(1, bite), 1.35) * biteAmt * smoothstep(0.14, 0.48, yf);
+    }
+
+    const alcove = Math.max(0, Math.cos(angle - alcoveAng));
+    shape *= 1 - Math.pow(alcove, 4.2) * (style === 'table' ? 0.08 : 0.14) * cliffWeight;
+    return Math.max(style === 'hoodoo' ? 0.38 : 0.46, Math.min(1.36, shape));
   };
 
-  // Build stacked [yFrac, radiusFrac] profile from wide sloped talus apron to sheer cliffs and flat cap
-  const profile: Array<[number, number]> = [[0, 1.24]];
-  profile.push([0.14 + rand() * 0.04, 0.96 + rand() * 0.04]);
-
-  let curY = 0.18;
-  let curR = 0.92;
-  const stepH = (0.98 - curY) / Math.max(1, tierCount);
-  for (let t = 0; t < tierCount; t++) {
-    const wallTop = Math.min(0.98, curY + stepH * (0.76 + rand() * 0.1));
-    profile.push([wallTop, curR * (0.92 + rand() * 0.05)]);
-    if (t < tierCount - 1) {
-      curR *= 0.72 + rand() * 0.11;
-      profile.push([Math.min(0.99, wallTop + stepH * 0.16), curR]);
-      curY = wallTop + stepH * 0.16;
-    } else {
-      curR *= 0.88;
-      profile.push([1.0, curR]);
-      curY = 1.0;
+  const profile: Array<[number, number]> = [];
+  if (style === 'butte') {
+    profile.push([0, 1.1], [0.1 + rand() * 0.03, 0.94], [0.62 + rand() * 0.08, 0.9]);
+    profile.push([0.7 + rand() * 0.04, 0.78], [0.94, 0.74], [1.0, 0.68 + rand() * 0.06]);
+  } else if (style === 'table') {
+    profile.push([0, 1.26], [0.16 + rand() * 0.04, 1.02], [0.38 + rand() * 0.06, 0.98]);
+    profile.push([0.48, 0.8], [0.92, 0.76], [1.0, 0.74]);
+  } else if (style === 'hoodoo') {
+    profile.push([0, 1.16], [0.12, 0.72], [0.34, 0.64 + rand() * 0.08]);
+    profile.push([0.42, 0.78], [0.68, 0.58], [0.78, 0.7], [1.0, 0.5 + rand() * 0.08]);
+  } else if (style === 'eroded') {
+    profile.push([0, 1.18], [0.12 + rand() * 0.04, 1.0]);
+    let curY = 0.16;
+    let curR = 0.98;
+    const tiers = Math.max(2, Math.min(3, tierCount));
+    const stepH = (0.98 - curY) / tiers;
+    for (let t = 0; t < tiers; t++) {
+      const wallTop = Math.min(0.97, curY + stepH * (0.7 + rand() * 0.16));
+      profile.push([wallTop, curR * (0.94 + rand() * 0.04)]);
+      if (t < tiers - 1) {
+        curR *= 0.82 + rand() * 0.1;
+        profile.push([Math.min(0.99, wallTop + stepH * (0.08 + rand() * 0.08)), curR]);
+        curY = wallTop + stepH * 0.12;
+      } else {
+        profile.push([1.0, curR * (0.9 + rand() * 0.06)]);
+      }
+    }
+  } else {
+    profile.push([0, 1.16], [0.12 + rand() * 0.04, 1.0]);
+    let curY = 0.16;
+    let curR = 0.98;
+    const tiers = Math.max(2, Math.min(4, tierCount));
+    const stepH = (0.98 - curY) / tiers;
+    for (let t = 0; t < tiers; t++) {
+      const wallTop = Math.min(0.98, curY + stepH * (0.74 + rand() * 0.12));
+      profile.push([wallTop, curR * (0.95 + rand() * 0.03)]);
+      if (t < tiers - 1) {
+        // Narrow bedding lips keep the cliff mass intact instead of concentric pancake rings
+        curR *= 0.86 + rand() * 0.08;
+        profile.push([Math.min(0.99, wallTop + stepH * (0.08 + rand() * 0.06)), curR]);
+        curY = wallTop + stepH * 0.12;
+      } else {
+        curR *= 0.94 + rand() * 0.04;
+        profile.push([1.0, curR]);
+      }
     }
   }
 
@@ -554,6 +681,7 @@ function buildStratifiedMesaGeometry(
   const topY = topYf * height;
   const topRad = topRf * baseRadius;
   colorAtY(1.0);
+  const capJitter = style === 'eroded' || style === 'hoodoo' ? 1 : style === 'butte' ? 0.45 : 0.18;
   const topCenterIdx = pos.length / 3;
   pos.push(0, topY + (rand() - 0.3) * 3.8, 0);
   uv.push(0.5, 0.5);
@@ -565,7 +693,8 @@ function buildStratifiedMesaGeometry(
     const shaped = radialShapeAt(a, topYf);
     const px = Math.cos(a) * topRad * shaped * aspectX;
     const pz = Math.sin(a) * topRad * shaped * aspectZ;
-    pos.push(px, topY, pz);
+    const rimY = topY + Math.sin(a * 3.0 + p1) * 5.4 * capJitter + Math.cos(a * 5.0 + p2) * 2.6 * capJitter;
+    pos.push(px, rimY, pz);
     uv.push(0.5 + Math.cos(a) * 0.45, 0.5 + Math.sin(a) * 0.45);
     colors.push(_c.r, _c.g, _c.b);
   }
@@ -903,6 +1032,7 @@ interface MesaPlacement {
   aspectX?: number;
   aspectZ?: number;
   tiers?: number;
+  style?: MesaStyle;
   rotY: number;
   seed: number;
   tintHex?: number;
@@ -965,12 +1095,16 @@ export function buildCanyonWorld(maxAnisotropy = 4, isMobile = false): CanyonWor
 
     const washCenterX = 115 + Math.sin(z * 0.0032) * 145;
     const washBlend = Math.exp(-Math.pow(x - washCenterX, 2) / (155 * 155));
+    const sideWashX = -210 + Math.sin(z * 0.0046 + 1.2) * 90;
+    const sideWash = Math.exp(-Math.pow(x - sideWashX, 2) / (95 * 95)) * 0.45;
     const r = Math.hypot(x - 35, z - 95);
     const liftT = smoothstep(-105, -25, y);
     const farFade = smoothstep(1250, 2250, r);
+    const dunePatch = 0.5 + 0.5 * Math.sin(x * 0.0068 + z * 0.0041) * Math.cos(x * 0.0033 - z * 0.0072);
 
     _fc.copy(colBasin).lerp(colFoothill, liftT);
-    _fc.lerp(colWash, washBlend * 0.72);
+    _fc.lerp(colWash, Math.min(1, washBlend * 0.72 + sideWash));
+    _fc.lerp(colFoothill, dunePatch * 0.16 * (1 - farFade));
     _fc.lerp(colOuterFog, farFade * 0.88);
     fCols[i * 3] = _fc.r;
     fCols[i * 3 + 1] = _fc.g;
@@ -984,7 +1118,7 @@ export function buildCanyonWorld(maxAnisotropy = 4, isMobile = false): CanyonWor
     color: 0xffffff,
     map: tex.floorMap,
     normalMap: tex.floorNormal,
-    normalScale: new THREE.Vector2(0.75, 0.75),
+    normalScale: new THREE.Vector2(0.48, 0.48),
     roughnessMap: tex.floorRoughness,
     vertexColors: true,
     roughness: 1.0,
@@ -1041,28 +1175,29 @@ export function buildCanyonWorld(maxAnisotropy = 4, isMobile = false): CanyonWor
 
   const heroMesas: MesaPlacement[] = [
     // Iconic Twin Sentinel Mesas framing the North canyon vista straight toward the giant glowing planet!
-    { x: -500, z: -480, radius: 195, height: 315, sides: heroSegs, aspectX: 1.25, aspectZ: 0.9, tiers: 4, rotY: 0.4, seed: 101 },
-    { x: 810, z: -460, radius: 215, height: 300, sides: heroSegs, aspectX: 1.18, aspectZ: 0.95, tiers: 4, rotY: -0.5, seed: 102 },
+    { x: -500, z: -480, radius: 195, height: 315, sides: heroSegs, aspectX: 1.42, aspectZ: 0.82, tiers: 3, style: 'stack', rotY: 0.4, seed: 101 },
+    { x: 810, z: -460, radius: 215, height: 300, sides: heroSegs, aspectX: 1.36, aspectZ: 0.84, tiers: 2, style: 'table', rotY: -0.5, seed: 102 },
 
-    // Dramatic West Canyon Wall framing the Final Hairpin climb
-    { x: -640, z: 65, radius: 178, height: 285, sides: sideSegs, aspectX: 0.92, aspectZ: 1.32, tiers: 3, rotY: 0.25, seed: 103 },
-    { x: -575, z: 430, radius: 155, height: 225, sides: sideSegs, aspectX: 1.1, aspectZ: 0.95, tiers: 3, rotY: 1.2, seed: 104 },
-    { x: -820, z: -260, radius: 235, height: 365, sides: heroSegs, aspectX: 1.2, aspectZ: 1.0, tiers: 4, rotY: -0.8, seed: 105 },
+    // Dramatic West Canyon Wall framing the Final Hairpin climb.
+    // Pulled outward so the wider eroded footprint stays clear of the road deck.
+    { x: -828, z: -4, radius: 178, height: 285, sides: sideSegs, aspectX: 0.84, aspectZ: 1.46, tiers: 3, style: 'eroded', rotY: 0.25, seed: 103 },
+    { x: -640, z: 477, radius: 148, height: 248, sides: sideSegs, aspectX: 1.28, aspectZ: 0.82, tiers: 2, style: 'butte', rotY: 1.2, seed: 104 },
+    { x: -820, z: -260, radius: 235, height: 365, sides: heroSegs, aspectX: 1.38, aspectZ: 0.88, tiers: 3, style: 'stack', rotY: -0.8, seed: 105 },
 
     // Dramatic East Canyon Wall framing the descending 360° Helix & Switchbacks
-    { x: 715, z: 120, radius: 195, height: 295, sides: heroSegs, aspectX: 0.95, aspectZ: 1.26, tiers: 4, rotY: -0.35, seed: 106 },
-    { x: 635, z: 465, radius: 165, height: 220, sides: sideSegs, aspectX: 1.15, aspectZ: 0.88, tiers: 3, rotY: 0.85, seed: 107 },
-    { x: 960, z: -220, radius: 245, height: 385, sides: heroSegs, aspectX: 1.18, aspectZ: 1.05, tiers: 4, rotY: 1.6, seed: 108 },
+    { x: 943, z: 45, radius: 195, height: 295, sides: heroSegs, aspectX: 0.86, aspectZ: 1.42, tiers: 2, style: 'table', rotY: -0.35, seed: 106 },
+    { x: 770, z: 551, radius: 165, height: 220, sides: sideSegs, aspectX: 1.32, aspectZ: 0.8, tiers: 3, style: 'eroded', rotY: 0.85, seed: 107 },
+    { x: 960, z: -220, radius: 230, height: 385, sides: heroSegs, aspectX: 1.34, aspectZ: 0.9, tiers: 2, style: 'butte', rotY: 1.6, seed: 108 },
 
     // Sculpted Mid-Field Framing Buttes tucked cleanly behind South Switchbacks
-    { x: -245, z: -235, radius: 88, height: 195, sides: sideSegs, aspectX: 1.12, aspectZ: 0.88, tiers: 3, rotY: 0.7, seed: 109 },
-    { x: -32, z: -275, radius: 72, height: 168, sides: 12, aspectX: 0.96, aspectZ: 1.08, tiers: 3, rotY: -0.4, seed: 110 },
-    { x: 470, z: -260, radius: 78, height: 176, sides: 12, aspectX: 1.05, aspectZ: 0.92, tiers: 3, rotY: 1.1, seed: 111 },
+    { x: -245, z: -235, radius: 88, height: 195, sides: sideSegs, aspectX: 1.12, aspectZ: 0.88, tiers: 2, style: 'butte', rotY: 0.7, seed: 109 },
+    { x: -32, z: -275, radius: 72, height: 168, sides: 12, aspectX: 0.96, aspectZ: 1.08, tiers: 3, style: 'hoodoo', rotY: -0.4, seed: 110 },
+    { x: 470, z: -260, radius: 78, height: 176, sides: 12, aspectX: 1.05, aspectZ: 0.92, tiers: 3, style: 'eroded', rotY: 1.1, seed: 111 },
 
     // Rear/South canyon walls far behind Overview camera (seamless 360° orbit backdrop!)
-    { x: -420, z: 980, radius: 240, height: 270, sides: sideSegs, aspectX: 1.25, aspectZ: 0.9, tiers: 3, rotY: 0.3, seed: 112 },
-    { x: 680, z: 990, radius: 235, height: 265, sides: sideSegs, aspectX: 1.18, aspectZ: 0.95, tiers: 3, rotY: -0.7, seed: 113 },
-    { x: 160, z: 1240, radius: 265, height: 255, sides: sideSegs, aspectX: 1.35, aspectZ: 0.85, tiers: 3, rotY: 0.1, seed: 114 },
+    { x: -420, z: 980, radius: 240, height: 270, sides: sideSegs, aspectX: 1.42, aspectZ: 0.82, tiers: 3, style: 'stack', rotY: 0.3, seed: 112 },
+    { x: 680, z: 990, radius: 235, height: 265, sides: sideSegs, aspectX: 1.36, aspectZ: 0.86, tiers: 2, style: 'table', rotY: -0.7, seed: 113 },
+    { x: 160, z: 1240, radius: 265, height: 255, sides: sideSegs, aspectX: 1.48, aspectZ: 0.78, tiers: 3, style: 'eroded', rotY: 0.1, seed: 114 },
   ];
 
   // Outer ring of layered atmospheric mesas around the entire 360° horizon
@@ -1087,9 +1222,10 @@ export function buildCanyonWorld(maxAnisotropy = 4, isMobile = false): CanyonWor
       radius: (isPlanetCorridor ? 130 : 175) + ringRand() * 155,
       height: baseHeight,
       sides: isMobile ? 10 : 12 + Math.floor(ringRand() * 3),
-      aspectX: 0.85 + ringRand() * 0.55,
-      aspectZ: 0.85 + ringRand() * 0.55,
-      tiers: 3 + Math.floor(ringRand() * 2),
+      aspectX: 0.78 + ringRand() * 0.78,
+      aspectZ: 0.78 + ringRand() * 0.78,
+      tiers: 2 + Math.floor(ringRand() * 3),
+      style: (['stack', 'butte', 'table', 'eroded'] as const)[i % 4],
       rotY: ringRand() * Math.PI * 2,
       seed: 200 + i * 17,
       tintHex: dist > 1650 ? 0xb58db0 : undefined,
@@ -1104,9 +1240,11 @@ export function buildCanyonWorld(maxAnisotropy = 4, isMobile = false): CanyonWor
   const bakeRotY = new THREE.Matrix4();
   const bakePos = new THREE.Matrix4();
 
+  const placedMesas: Array<{ x: number; z: number; height: number }> = [];
   for (const m of heroMesas) {
-    const footprint = m.radius * Math.max(m.aspectX ?? 1, m.aspectZ ?? 1) * 1.05;
-    if (footprint + 18 > minTrackClearance(m.x, m.z)) {
+    // Talus, aspect stretch, and radial flutes can reach ~1.7x the nominal radius.
+    const footprint = m.radius * Math.max(m.aspectX ?? 1, m.aspectZ ?? 1) * 1.72;
+    if (footprint + 22 > minTrackClearance(m.x, m.z)) {
       continue;
     }
     const mg = buildStratifiedMesaGeometry(
@@ -1116,13 +1254,15 @@ export function buildCanyonWorld(maxAnisotropy = 4, isMobile = false): CanyonWor
       m.sides,
       m.aspectX ?? 1,
       m.aspectZ ?? 1,
-      m.tiers ?? 3
+      m.tiers ?? 3,
+      m.style ?? 'stack'
     );
     const groundY = canyonFloorHeightAt(m.x, m.z);
     bakePos.makeTranslation(m.x, groundY - 12, m.z);
     bakeRotY.makeRotationY(m.rotY);
     bakeMat.multiplyMatrices(bakePos, bakeRotY);
     mg.applyMatrix4(bakeMat);
+    placedMesas.push({ x: m.x, z: m.z, height: m.height });
 
     if (m.tintHex !== undefined) {
       mesaCoolBucket.push(mg);
@@ -1147,9 +1287,9 @@ export function buildCanyonWorld(maxAnisotropy = 4, isMobile = false): CanyonWor
   ];
 
   for (const sp of spireCandidates) {
-    if (sp.r * 1.25 + 16 > minTrackClearance(sp.x, sp.z)) continue;
+    if (sp.r * 1.7 + 18 > minTrackClearance(sp.x, sp.z)) continue;
     if (distFromHelixTower(sp.x, sp.z) < 75) continue;
-    const sg = buildStratifiedMesaGeometry(sp.seed, sp.r, sp.h, isMobile ? 10 : 12, 0.92, 1.08, 3);
+    const sg = buildStratifiedMesaGeometry(sp.seed, sp.r, sp.h, isMobile ? 10 : 12, 0.92, 1.08, 3, 'hoodoo');
     bakePos.makeTranslation(sp.x, canyonFloorHeightAt(sp.x, sp.z) - 6, sp.z);
     bakeRotY.makeRotationY(sp.seed * 0.7);
     bakeMat.multiplyMatrices(bakePos, bakeRotY);
@@ -1190,7 +1330,7 @@ export function buildCanyonWorld(maxAnisotropy = 4, isMobile = false): CanyonWor
   materials.push(boulderMat);
 
   const bRand = createSeededRandom(4409);
-  const maxBoulders = isMobile ? 105 : 185;
+  const maxBoulders = isMobile ? 130 : 230;
   const boulderInst = new THREE.InstancedMesh(boulderGeom, boulderMat, maxBoulders);
   boulderInst.name = 'CanyonFloorBoulders';
 
@@ -1210,7 +1350,7 @@ export function buildCanyonWorld(maxAnisotropy = 4, isMobile = false): CanyonWor
 
   let bIdx = 0;
   let tries = 0;
-  while (bIdx < maxBoulders && tries < 600) {
+  while (bIdx < maxBoulders && tries < 1400) {
     tries++;
     const angle = bRand() * Math.PI * 2;
     const dist = 120 + Math.pow(bRand(), 0.78) * 1450;
@@ -1218,7 +1358,9 @@ export function buildCanyonWorld(maxAnisotropy = 4, isMobile = false): CanyonWor
     const bz = 95 + Math.sin(angle) * dist;
     if (distFromHelixTower(bx, bz) < 55) continue;
 
-    const s = 4.5 + Math.pow(bRand(), 2.0) * 18.0;
+    const s = 5.2 + Math.pow(bRand(), 1.85) * 22.0;
+    // Horizontal scale can reach 1.35x, so reject any boulder whose body can touch the deck.
+    if (minTrackClearance(bx, bz) < s * 1.35 + 12) continue;
     const gy = canyonFloorHeightAt(bx, bz);
     _pos.set(bx, gy - s * 0.16, bz);
     _euler.set((bRand() - 0.5) * 0.35, bRand() * Math.PI * 2, (bRand() - 0.5) * 0.35);
@@ -1285,11 +1427,13 @@ export function buildCanyonWorld(maxAnisotropy = 4, isMobile = false): CanyonWor
   const beaconTargets = [
     { x: -500, z: -480, topH: 315 },
     { x: 810, z: -460, topH: 300 },
-    { x: -640, z: 65, topH: 285 },
+    { x: -828, z: -4, topH: 285 },
   ];
   for (let i = 0; i < beaconTargets.length; i++) {
     const bt = beaconTargets[i];
-    const mesaTopY = canyonFloorHeightAt(bt.x, bt.z) - 12 + bt.topH;
+    const host = placedMesas.find((mesa) => Math.hypot(mesa.x - bt.x, mesa.z - bt.z) < 1);
+    if (!host) continue;
+    const mesaTopY = canyonFloorHeightAt(bt.x, bt.z) - 12 + host.height;
     const beacon = buildRelayBeacon(
       darkBaseMat,
       slateSteelMat,
