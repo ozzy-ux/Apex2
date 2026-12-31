@@ -1,0 +1,65 @@
+import { memo } from 'react';
+import { Volume2, VolumeX } from 'lucide-react';
+
+interface MainMenuProps {
+  trackName: string;
+  kartName: string;
+  muted: boolean;
+  onQuickRace: () => void;
+  onSetup: () => void;
+  onToggleMute: () => void;
+}
+
+export const MainMenu = memo(function MainMenu({
+  trackName,
+  kartName,
+  muted,
+  onQuickRace,
+  onSetup,
+  onToggleMute,
+}: MainMenuProps) {
+  return (
+    <div className="menu-stage fixed inset-0 z-40 flex flex-col px-5 py-6 sm:px-10 sm:py-8">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="font-display text-xs font-semibold uppercase tracking-[0.28em] text-cyan-300">
+            Apex Valley Circuit
+          </p>
+          <h1 className="mt-2 font-display text-4xl font-bold tracking-wide text-white sm:text-6xl">
+            Race Ready
+          </h1>
+          <p className="mt-2 text-sm text-slate-300 sm:text-base">
+            {trackName} · {kartName}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={onToggleMute}
+          aria-label={muted ? 'Unmute audio' : 'Mute audio'}
+          className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/16 bg-white/8 text-slate-100 transition-colors hover:bg-white/14"
+        >
+          {muted ? <VolumeX className="h-5 w-5" aria-hidden="true" /> : <Volume2 className="h-5 w-5" aria-hidden="true" />}
+        </button>
+      </div>
+
+      <div className="mt-auto flex w-full max-w-md flex-col gap-3 pb-[env(safe-area-inset-bottom,0px)]">
+        <button
+          type="button"
+          onClick={onQuickRace}
+          className="flex h-16 items-center justify-center rounded-2xl bg-cyan-400 font-display text-xl font-bold uppercase tracking-wider text-[#071022] transition-colors hover:bg-cyan-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-200 sm:h-[4.5rem] sm:text-2xl"
+        >
+          Quick Race
+        </button>
+        <button
+          type="button"
+          onClick={onSetup}
+          className="flex h-12 items-center justify-center rounded-2xl border border-white/18 bg-white/8 font-display text-base font-semibold uppercase tracking-wider text-white transition-colors hover:bg-white/14 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
+        >
+          Setup
+        </button>
+        <p className="text-center text-xs text-slate-400">Enter or Space starts Quick Race</p>
+      </div>
+    </div>
+  );
+});

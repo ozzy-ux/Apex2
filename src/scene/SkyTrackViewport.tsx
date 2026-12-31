@@ -137,6 +137,8 @@ export interface SkyTrackViewportProps {
   driverId: string;
   paintColor?: string;
   garageOpen?: boolean;
+  raceHeld?: boolean;
+  paused?: boolean;
   isPlaying: boolean;
   scrubTarget: number | null;
   touchInputRef: MutableRefObject<DriveInput>;
@@ -147,6 +149,8 @@ export interface SkyTrackViewportProps {
   onProgress: (t: number, distanceMeters: number) => void;
   onDriveTelemetry: (telemetry: DriveTelemetry) => void;
   onScrubConsumed: () => void;
+  onReady?: () => void;
+  onLoadProgress?: (progress: number) => void;
 }
 
 function detectSoftwareGl(): boolean {
@@ -187,6 +191,8 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
   driverId,
   paintColor,
   garageOpen = false,
+  raceHeld = false,
+  paused = false,
   isPlaying,
   scrubTarget,
   touchInputRef,
@@ -197,6 +203,8 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
   onProgress,
   onDriveTelemetry,
   onScrubConsumed,
+  onReady,
+  onLoadProgress,
 }: SkyTrackViewportProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [contextLost, setContextLost] = useState(false);
@@ -207,6 +215,8 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
     driverId,
     paintColor,
     garageOpen,
+    raceHeld,
+    paused,
     isPlaying,
     scrubTarget,
     resetCounter,
@@ -215,12 +225,16 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
     onProgress,
     onDriveTelemetry,
     onScrubConsumed,
+    onReady,
+    onLoadProgress,
   });
 
   stateRef.current.cameraMode = cameraMode;
   stateRef.current.driverId = driverId;
   stateRef.current.paintColor = paintColor;
   stateRef.current.garageOpen = garageOpen;
+  stateRef.current.raceHeld = raceHeld;
+  stateRef.current.paused = paused;
   stateRef.current.isPlaying = isPlaying;
   stateRef.current.scrubTarget = scrubTarget;
   stateRef.current.resetCounter = resetCounter;
@@ -229,6 +243,8 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
   stateRef.current.onProgress = onProgress;
   stateRef.current.onDriveTelemetry = onDriveTelemetry;
   stateRef.current.onScrubConsumed = onScrubConsumed;
+  stateRef.current.onReady = onReady;
+  stateRef.current.onLoadProgress = onLoadProgress;
 
   // Trigger camera transition when cameraMode changes
   const appliedRef = useRef({
@@ -278,6 +294,7 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
     const container = mountRef.current;
     if (!container) return;
 
+    stateRef.current.onLoadProgress?.(12);
     setActiveArena(arenaId);
     const isCanyon = arenaId === 'canyon';
     const isGranite = arenaId === 'granite';
@@ -500,6 +517,7 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
     const sharedGraniteRockPbr = isGranite ? createStratifiedGranitePBR(maxAniso, 2, 2, 4427) : undefined;
     const graniteTunnelFocus = { x: 0, y: 0, z: 0 };
 
+    stateRef.current.onLoadProgress?.(38);
     const track = isGlacier
       ? buildGlacierTrack(maxAniso, isMobile)
       : isCanyon
@@ -536,6 +554,7 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
       scene.add(glacierWorld.group);
     }
 
+    stateRef.current.onLoadProgress?.(78);
     const trackMeta = getTrackMetadata(arenaId);
     const totalLen = trackMeta.totalLengthMeters;
 
@@ -799,10 +818,12 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
     let eventToast: string | null = null;
     let eventToastTimer = 0;
     let toastVersion = 0;
-    let countdownTimer = stateRef.current.cameraMode === 'drive' ? 3.0 : 0;
+    let countdownTimer = 0;
     let goFlashTimer = 0;
     let lastAnnouncedStep: 3 | 2 | 1 | 0 | null = null;
     let prevMode: CameraMode = stateRef.current.cameraMode;
+    let raceSessionArmed = false;
+    let readySent = false;
     const startCountdown = () => {
       countdownTimer = 3.0;
       goFlashTimer = 0;
@@ -1303,7 +1324,14 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
       clearCombat();
       buildAiEntities(stateRef.current.driverId);
       kartEffects.reset();
-      startCountdown();
+      if (!stateRef.current.raceHeld && !stateRef.current.paused) {
+        startCountdown();
+        raceSessionArmed = true;
+      } else {
+        countdownTimer = 0;
+        goFlashTimer = 0;
+        raceSessionArmed = false;
+      }
       appliedRef.current.needsPresetMove = true;
     };
     appliedRef.current.resetDriveFn = resetDrive;
@@ -1458,7 +1486,7 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
     const keys = new Set<string>();
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (stateRef.current.garageOpen) return;
+      if (stateRef.current.garageOpen || stateRef.current.raceHeld || stateRef.current.paused) return;
       const key = e.key.toLowerCase();
       if (stateRef.current.cameraMode === 'drive') {
         if (key === ' ' || key.startsWith('arrow')) {
@@ -1622,9 +1650,21 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
         }
       }
 
-      // Trigger countdown cleanly whenever entering Drive mode from another view
-      if (mode === 'drive' && prevMode !== 'drive') {
+      const raceHeldNow = Boolean(stateRef.current.raceHeld);
+      const pausedNow = Boolean(stateRef.current.paused);
+      if (raceHeldNow) {
+        raceSessionArmed = false;
+        countdownTimer = 0;
+        goFlashTimer = 0;
+      } else if (mode === 'drive' && !raceSessionArmed && !pausedNow) {
         startCountdown();
+        raceSessionArmed = true;
+      }
+
+      // Trigger countdown cleanly whenever entering Drive mode from another view
+      if (mode === 'drive' && prevMode !== 'drive' && !raceHeldNow && !pausedNow) {
+        startCountdown();
+        raceSessionArmed = true;
       } else if (mode !== 'drive') {
         goFlashTimer = 0;
       }
@@ -1638,7 +1678,7 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
       const kDrift = keys.has(' ') || keys.has('shift');
       const touch = touchInputRef.current;
 
-      const garagePaused = stateRef.current.garageOpen;
+      const garagePaused = stateRef.current.garageOpen || raceHeldNow || pausedNow;
       const rawThrottle = garagePaused ? 0 : Math.max(kThrottle, touch.throttle);
       let countdownStep: 3 | 2 | 1 | 0 | null = null;
       if (mode === 'drive' && !garagePaused) {
@@ -3141,7 +3181,7 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
       const isBoostingNow = driveState.boostTimer > 0;
       const isDriftingNow = driveState.driftDir !== 0;
 
-      if (mode === 'drive') {
+      if (mode === 'drive' && !garagePaused) {
         if (!raceFinished && !lapTimerActive && Math.abs(driveState.speed) > 1.5) {
           lapTimerActive = true;
         }
@@ -3654,6 +3694,12 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
       }
 
       renderer.render(scene, camera);
+
+      if (!readySent) {
+        readySent = true;
+        stateRef.current.onLoadProgress?.(100);
+        stateRef.current.onReady?.();
+      }
 
       if (isSoftwareGl) {
         afterDraw(tick);

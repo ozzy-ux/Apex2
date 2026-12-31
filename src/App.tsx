@@ -6,15 +6,23 @@ import { ControlDock } from './components/ControlDock';
 import { DriveHud } from './components/DriveHud';
 import { GarageModal } from './components/GarageModal';
 import { LandscapeGuard } from './components/LandscapeGuard';
-import { DEFAULT_PLAYER_VEHICLE_ID, isValidRacerId } from './scene/driftVehicles';
+import { LoadingScreen } from './components/LoadingScreen';
+import { MainMenu } from './components/MainMenu';
+import { SetupScreen } from './components/SetupScreen';
+import { PauseMenu } from './components/PauseMenu';
+import { ControlHints } from './components/ControlHints';
+import { DEFAULT_PLAYER_VEHICLE_ID, getRacerMeta, isValidRacerId } from './scene/driftVehicles';
+import { getNextArena, isArenaId, pickRandomArena } from './ui/arenaCatalog';
+
+type GameScreen = 'loading' | 'menu' | 'setup' | 'race' | 'viewer';
 
 function readInitialArena(): ArenaId {
   if (typeof window === 'undefined') return 'glacier';
   const param = new URLSearchParams(window.location.search).get('arena');
-  if (param === 'glacier' || param === 'canyon' || param === 'aether' || param === 'granite' || param === 'sanctum') return param;
+  if (isArenaId(param)) return param;
   try {
     const stored = window.localStorage.getItem('aether_circuit_arena_id');
-    if (stored === 'glacier' || stored === 'canyon' || stored === 'aether' || stored === 'granite' || stored === 'sanctum') return stored;
+    if (isArenaId(stored)) return stored;
   } catch {
     // Ignore storage errors
   }
@@ -35,6 +43,14 @@ function readInitialCamera(): CameraMode {
     return param;
   }
   return 'drive';
+}
+
+function readDevTools(): boolean {
+  if (typeof window === 'undefined') return false;
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('dev') === '1') return true;
+  const camera = params.get('camera');
+  return camera !== null && camera !== 'drive';
 }
 
 function readInitialDriver(): string {
@@ -62,6 +78,15 @@ function readInitialPaints(): Record<string, string> {
     // Ignore storage errors
   }
   return {};
+}
+
+function readHintsSeen(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem('aether_circuit_hints_seen') === '1';
+  } catch {
+    return false;
+  }
 }
 
 const TOUR_ORDER: CameraMode[] = ['overview', 'overpass', 'arch', 'waterfall', 'flythrough'];
@@ -97,6 +122,7 @@ const INITIAL_TELEMETRY: DriveTelemetry = {
 };
 
 export default function App() {
+  const devTools = useMemo(() => readDevTools(), []);
   const [arenaId, setArenaId] = useState<ArenaId>(() => {
     const initial = readInitialArena();
     setActiveArena(initial);
@@ -126,8 +152,69 @@ export default function App() {
     }
   });
   const [telemetry, setTelemetry] = useState<DriveTelemetry>(INITIAL_TELEMETRY);
+  const [viewportMounted, setViewportMounted] = useState(false);
+  const [sceneReady, setSceneReady] = useState(false);
+  const [loadProgress, setLoadProgress] = useState(8);
+  const [screen, setScreen] = useState<GameScreen>(devTools ? 'viewer' : 'loading');
+  const [paused, setPaused] = useState(false);
+  const [pauseControlsOpen, setPauseControlsOpen] = useState(false);
+  const [hintsSeen, setHintsSeen] = useState(readHintsSeen);
+  const [isTouchDevice, setIsTouchDevice] = useState(false);
+  const pendingRaceAfterLoad = useRef(false);
+
+  const kartName = getRacerMeta(driverId, paintByVehicle[driverId]).name;
+  const raceHeld = !devTools && (screen !== 'race' || !sceneReady);
+  const showLoading = !devTools && (!sceneReady || screen === 'loading');
+  const showMenu = !devTools && sceneReady && screen === 'menu';
+  const showSetup = !devTools && sceneReady && screen === 'setup';
+  const showRaceUi = cameraMode === 'drive' && (devTools || screen === 'race') && sceneReady;
+  const showHints =
+    showRaceUi && !hintsSeen && !paused && telemetry.countdownStep !== null && !telemetry.raceFinished;
+
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => setViewportMounted(true));
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
+
+  useEffect(() => {
+    const mq = window.matchMedia?.('(pointer: coarse)');
+    const check = () => setIsTouchDevice(Boolean(mq?.matches) || navigator.maxTouchPoints > 0);
+    check();
+    mq?.addEventListener?.('change', check);
+    return () => mq?.removeEventListener?.('change', check);
+  }, []);
+
+  useEffect(() => {
+    if (sceneReady) return;
+    const timer = window.setInterval(() => {
+      setLoadProgress((prev) => Math.min(90, prev + 5));
+    }, 180);
+    return () => window.clearInterval(timer);
+  }, [sceneReady, arenaId]);
+
+  useEffect(() => {
+    if (!sceneReady || devTools) return;
+    if (screen === 'loading') {
+      setScreen(pendingRaceAfterLoad.current ? 'race' : 'menu');
+      pendingRaceAfterLoad.current = false;
+      setPaused(false);
+    }
+  }, [sceneReady, screen, devTools]);
+
+  useEffect(() => {
+    if (hintsSeen || telemetry.countdownStep !== 0) return;
+    setHintsSeen(true);
+    try {
+      window.localStorage.setItem('aether_circuit_hints_seen', '1');
+    } catch {
+      // Ignore storage errors
+    }
+  }, [hintsSeen, telemetry.countdownStep]);
 
   const handleSelectArena = useCallback((nextArena: ArenaId) => {
+    if (nextArena === arenaId) return;
+    setSceneReady(false);
+    setLoadProgress(8);
     setActiveArena(nextArena);
     setArenaId(nextArena);
     setTelemetry(INITIAL_TELEMETRY);
@@ -139,7 +226,7 @@ export default function App() {
     } catch {
       // Ignore storage errors
     }
-  }, []);
+  }, [arenaId]);
 
   const handleSelectDriver = useCallback((id: string) => {
     setDriverId(id);
@@ -177,6 +264,80 @@ export default function App() {
     });
   }, []);
 
+  const handleSceneReady = useCallback(() => {
+    setLoadProgress(100);
+    setSceneReady(true);
+  }, []);
+
+  const handleLoadProgress = useCallback((progress: number) => {
+    setLoadProgress((prev) => Math.max(prev, progress));
+  }, []);
+
+  const startRace = useCallback(() => {
+    setCameraMode('drive');
+    setPaused(false);
+    setGarageOpen(false);
+    setTelemetry(INITIAL_TELEMETRY);
+    setResetCounter((c) => c + 1);
+    if (!sceneReady) {
+      pendingRaceAfterLoad.current = true;
+      setScreen('loading');
+      return;
+    }
+    setScreen('race');
+  }, [sceneReady]);
+
+  const handleQuickRace = useCallback(() => {
+    startRace();
+  }, [startRace]);
+
+  const handleOpenSetup = useCallback(() => {
+    setPaused(false);
+    setGarageOpen(false);
+    setScreen(sceneReady ? 'setup' : 'loading');
+  }, [sceneReady]);
+
+  const handleBackToMenu = useCallback(() => {
+    setPaused(false);
+    setGarageOpen(false);
+    setScreen('menu');
+  }, []);
+
+  const handleRandomArena = useCallback(() => {
+    handleSelectArena(pickRandomArena(arenaId));
+  }, [arenaId, handleSelectArena]);
+
+  const handleNextTrack = useCallback(() => {
+    const next = getNextArena(arenaId);
+    pendingRaceAfterLoad.current = true;
+    setScreen('loading');
+    setPaused(false);
+    handleSelectArena(next);
+  }, [arenaId, handleSelectArena]);
+
+  const handlePause = useCallback(() => {
+    if (telemetry.raceFinished) return;
+    setPaused(true);
+  }, [telemetry.raceFinished]);
+
+  const handleResume = useCallback(() => {
+    setPaused(false);
+    setPauseControlsOpen(false);
+  }, []);
+
+  const handlePauseRestart = useCallback(() => {
+    setPaused(false);
+    setPauseControlsOpen(false);
+    setTelemetry(INITIAL_TELEMETRY);
+    setResetCounter((c) => c + 1);
+  }, []);
+
+  const handlePauseSetup = useCallback(() => {
+    setPaused(false);
+    setPauseControlsOpen(false);
+    setScreen('setup');
+  }, []);
+
   // Keep short mobile landscape viewports clear by auto-collapsing the dock on resize
   useEffect(() => {
     const onResize = () => {
@@ -196,30 +357,53 @@ export default function App() {
   });
   const powerUpActionRef = useRef<PowerUpActions | null>(null);
 
-  // Sync key state attributes to body for accessible/automated state checks
   useEffect(() => {
     document.body.dataset.arena = arenaId;
     document.body.dataset.cameraMode = cameraMode;
     document.body.dataset.driver = driverId;
     document.body.dataset.trackLength = String(Math.round(trackMeta.totalLengthMeters));
-  }, [arenaId, cameraMode, driverId, trackMeta.totalLengthMeters]);
+    document.body.dataset.screen = showLoading ? 'loading' : screen;
+    document.body.dataset.paused = paused ? '1' : '0';
+  }, [arenaId, cameraMode, driverId, trackMeta.totalLengthMeters, screen, showLoading, paused]);
 
   const handleReset = useCallback(() => {
     setResetCounter((c) => c + 1);
   }, []);
 
-  // Keyboard shortcuts: 'G' garage, 'H' hide HUD, 'R' reset kart in Drive mode, 'Space' pause in flythrough
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       const key = e.key.toLowerCase();
-      if (key === 'g') {
+
+      if (showMenu && (key === 'enter' || key === ' ')) {
+        e.preventDefault();
+        handleQuickRace();
+        return;
+      }
+
+      if (showSetup && key === 'escape') {
+        handleBackToMenu();
+        return;
+      }
+
+      if (showRaceUi && key === 'escape') {
+        e.preventDefault();
+        if (garageOpen) {
+          setGarageOpen(false);
+          return;
+        }
+        if (telemetry.raceFinished) return;
+        setPaused((prev) => !prev);
+        return;
+      }
+
+      if (key === 'g' && (screen === 'race' || screen === 'setup' || screen === 'viewer' || devTools)) {
         setGarageOpen((prev) => !prev);
       } else if (garageOpen) {
         return;
-      } else if (key === 'h') {
+      } else if (key === 'h' && (devTools || screen === 'viewer')) {
         setDockCollapsed((prev) => !prev);
-      } else if (key === 'r' && cameraMode === 'drive') {
+      } else if (key === 'r' && cameraMode === 'drive' && (screen === 'race' || devTools) && !paused) {
         handleReset();
       } else if (key === ' ' && cameraMode === 'flythrough') {
         e.preventDefault();
@@ -228,9 +412,21 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [cameraMode, garageOpen, handleReset]);
+  }, [
+    cameraMode,
+    garageOpen,
+    handleReset,
+    handleQuickRace,
+    handleBackToMenu,
+    showMenu,
+    showSetup,
+    showRaceUi,
+    screen,
+    paused,
+    devTools,
+    telemetry.raceFinished,
+  ]);
 
-  // Auto Tour scenic cycling (~7.5s per vista, 11s for flythrough)
   useEffect(() => {
     if (!autoTour) return;
     const delayMs = cameraMode === 'flythrough' ? 11000 : 7500;
@@ -293,95 +489,140 @@ export default function App() {
 
   const kmLabel = (trackMeta.totalLengthMeters / 1000).toFixed(2);
   const elevLabel = Math.round(trackMeta.elevationSpanMeters);
+  const showViewerChrome = devTools || screen === 'viewer';
 
   return (
     <main className="relative h-screen w-screen overflow-hidden bg-[#090d1e]">
-      {/* Isolated Full-Viewport 3D WebGL Canvas */}
-      <SkyTrackViewport
-        arenaId={arenaId}
-        cameraMode={cameraMode}
-        driverId={driverId}
-        paintColor={paintByVehicle[driverId]}
-        garageOpen={garageOpen}
-        isPlaying={isPlaying}
-        scrubTarget={scrubTarget}
-        touchInputRef={touchInputRef}
-        powerUpActionRef={powerUpActionRef}
-        resetCounter={resetCounter}
-        muted={muted}
-        onUserOrbit={handleUserOrbit}
-        onProgress={handleProgress}
-        onDriveTelemetry={setTelemetry}
-        onScrubConsumed={handleScrubConsumed}
-      />
+      {viewportMounted && (
+        <SkyTrackViewport
+          key={arenaId}
+          arenaId={arenaId}
+          cameraMode={cameraMode}
+          driverId={driverId}
+          paintColor={paintByVehicle[driverId]}
+          garageOpen={garageOpen}
+          raceHeld={raceHeld}
+          paused={paused}
+          isPlaying={isPlaying}
+          scrubTarget={scrubTarget}
+          touchInputRef={touchInputRef}
+          powerUpActionRef={powerUpActionRef}
+          resetCounter={resetCounter}
+          muted={muted}
+          onUserOrbit={handleUserOrbit}
+          onProgress={handleProgress}
+          onDriveTelemetry={setTelemetry}
+          onScrubConsumed={handleScrubConsumed}
+          onReady={handleSceneReady}
+          onLoadProgress={handleLoadProgress}
+        />
+      )}
 
-      {/* Minimal Top-Left Display Title & Unboxed Track Specs */}
-      <header className="pointer-events-none fixed left-4 top-4 z-10 max-w-sm pl-[env(safe-area-inset-left,0px)] sm:left-6 sm:top-5">
-        <h1 className="hud-text-shadow font-display text-xl font-bold tracking-wide text-white sm:text-3xl">
-          {getArenaDisplayName(arenaId)}
-        </h1>
-        <p className="hud-text-shadow mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-slate-100/95 sm:gap-2 sm:text-xs">
-          <span className="font-mono-tabular">{kmLabel} km</span>
-          <span aria-hidden="true">·</span>
-          <span>
-            {arenaId === 'glacier'
-              ? 'Crisp Alpine Ice Pass'
-              : arenaId === 'canyon'
-                ? 'Sci-Fi Canyon Circuit'
-                : arenaId === 'granite'
-                  ? 'Golden-Hour Mountain Pass'
-                  : arenaId === 'sanctum'
-                    ? 'Sunlit Temple Sanctuary'
-                    : 'Low-Poly Sky Circuit'}
-          </span>
-          <span aria-hidden="true">·</span>
-          <span className="font-mono-tabular">{elevLabel}m elevation</span>
-        </p>
-      </header>
+      {showViewerChrome && (
+        <header className="pointer-events-none fixed left-4 top-4 z-10 max-w-sm pl-[env(safe-area-inset-left,0px)] sm:left-6 sm:top-5">
+          <h1 className="hud-text-shadow font-display text-xl font-bold tracking-wide text-white sm:text-3xl">
+            {getArenaDisplayName(arenaId)}
+          </h1>
+          <p className="hud-text-shadow mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-slate-100/95 sm:gap-2 sm:text-xs">
+            <span className="font-mono-tabular">{kmLabel} km</span>
+            <span aria-hidden="true">·</span>
+            <span>{getArenaDisplayName(arenaId)}</span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono-tabular">{elevLabel}m elevation</span>
+          </p>
+        </header>
+      )}
 
-      {/* Subtle top-right orbit hint when in scenic views */}
-      {cameraMode !== 'drive' && (
+      {showRaceUi && !showViewerChrome && (
+        <header className="pointer-events-none fixed left-4 top-4 z-10 max-w-sm pl-[env(safe-area-inset-left,0px)] sm:left-6 sm:top-5">
+          <h1 className="hud-text-shadow font-display text-lg font-bold tracking-wide text-white sm:text-2xl">
+            {getArenaDisplayName(arenaId)}
+          </h1>
+        </header>
+      )}
+
+      {showViewerChrome && cameraMode !== 'drive' && (
         <p className="hud-text-shadow pointer-events-none fixed right-6 top-6 z-10 hidden text-[11px] font-medium text-slate-100/85 sm:block">
           Drag to orbit · Scroll to zoom · G garage · H to hide HUD
         </p>
       )}
 
-      {/* Driving HUD (Speedometer, Garage Button, Touch Controls, Reset) */}
-      {cameraMode === 'drive' && (
+      {showRaceUi && (
         <DriveHud
           arenaId={arenaId}
           telemetry={telemetry}
           driverId={driverId}
           paintColor={paintByVehicle[driverId]}
           muted={muted}
+          paused={paused}
           touchInputRef={touchInputRef}
           powerUpActionRef={powerUpActionRef}
           onOpenGarage={handleOpenGarage}
           onToggleMute={handleToggleMute}
           onReset={handleReset}
+          onPause={handlePause}
+          onNextTrack={handleNextTrack}
+          onOpenSetup={handleOpenSetup}
         />
       )}
 
-      {/* Unified Collapsible Bottom Control Dock */}
-      <ControlDock
-        arenaId={arenaId}
-        cameraMode={cameraMode}
-        isPlaying={isPlaying}
-        autoTour={autoTour}
-        progressT={progressT}
-        distanceMeters={distanceMeters}
-        totalLengthMeters={trackMeta.totalLengthMeters}
-        collapsed={dockCollapsed}
-        onArenaChange={handleSelectArena}
-        onCameraModeChange={handleCameraModeChange}
-        onTogglePlay={handleTogglePlay}
-        onToggleAutoTour={handleToggleAutoTour}
-        onOpenGarage={handleOpenGarage}
-        onScrub={handleScrub}
-        onToggleCollapsed={handleToggleCollapsed}
-      />
+      {showHints && <ControlHints isTouchDevice={isTouchDevice} />}
 
-      {/* Interactive 3D Vehicle Garage (all 16 drift cars + 10 classic voxel karts) */}
+      {showViewerChrome && (
+        <ControlDock
+          arenaId={arenaId}
+          cameraMode={cameraMode}
+          isPlaying={isPlaying}
+          autoTour={autoTour}
+          progressT={progressT}
+          distanceMeters={distanceMeters}
+          totalLengthMeters={trackMeta.totalLengthMeters}
+          collapsed={dockCollapsed}
+          onArenaChange={handleSelectArena}
+          onCameraModeChange={handleCameraModeChange}
+          onTogglePlay={handleTogglePlay}
+          onToggleAutoTour={handleToggleAutoTour}
+          onOpenGarage={handleOpenGarage}
+          onScrub={handleScrub}
+          onToggleCollapsed={handleToggleCollapsed}
+        />
+      )}
+
+      {showMenu && (
+        <MainMenu
+          trackName={getArenaDisplayName(arenaId)}
+          kartName={kartName}
+          muted={muted}
+          onQuickRace={handleQuickRace}
+          onSetup={handleOpenSetup}
+          onToggleMute={handleToggleMute}
+        />
+      )}
+
+      {showSetup && (
+        <SetupScreen
+          arenaId={arenaId}
+          kartName={kartName}
+          onSelectArena={handleSelectArena}
+          onRandomArena={handleRandomArena}
+          onOpenGarage={handleOpenGarage}
+          onRace={startRace}
+          onBack={handleBackToMenu}
+        />
+      )}
+
+      {paused && showRaceUi && !garageOpen && !telemetry.raceFinished && (
+        <PauseMenu
+          muted={muted}
+          showControls={pauseControlsOpen}
+          onResume={handleResume}
+          onRestart={handlePauseRestart}
+          onSetup={handlePauseSetup}
+          onToggleMute={handleToggleMute}
+          onToggleControls={() => setPauseControlsOpen((prev) => !prev)}
+        />
+      )}
+
       {garageOpen && (
         <GarageModal
           equippedId={driverId}
@@ -389,10 +630,17 @@ export default function App() {
           onChangePaint={handleChangePaint}
           onEquip={handleSelectDriver}
           onClose={handleCloseGarage}
+          inRace={screen === 'race' || screen === 'viewer'}
         />
       )}
 
-      {/* Landscape orientation auto-lock + rotate-phone fallback */}
+      {showLoading && (
+        <LoadingScreen
+          progress={loadProgress}
+          label={sceneReady ? 'Opening the menu' : `Building ${getArenaDisplayName(arenaId)}`}
+        />
+      )}
+
       <LandscapeGuard />
     </main>
   );

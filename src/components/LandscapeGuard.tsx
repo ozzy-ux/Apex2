@@ -88,7 +88,7 @@ export const LandscapeGuard = memo(function LandscapeGuard() {
         Rotate to Landscape
       </h2>
       <p className="mt-2 max-w-xs text-sm text-slate-300">
-        Turn your phone sideways for the best wide-screen view and driving controls on Aether Circuit.
+        Turn your phone sideways for the best wide-screen view and driving controls.
       </p>
 
       <div className="mt-7 flex flex-col items-center gap-3">
