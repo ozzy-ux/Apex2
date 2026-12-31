@@ -147,15 +147,17 @@ function buildPineCanopyCardGeometry(): THREE.BufferGeometry {
     return g;
   };
 
-  // Layered drooping bough whorls matching original pine silhouette height & clearance
+  // Layered drooping bough whorls with extra inner fill so overview cameras read a solid crown
   const tiers = [
-    { y: 3.1, count: 4, w: 4.5, l: 4.4, pitch: 0.44, arch: 0.68, vFold: 0.48, yawOff: 0.15 },
-    { y: 4.8, count: 4, w: 4.1, l: 3.95, pitch: 0.39, arch: 0.58, vFold: 0.44, yawOff: 0.92 },
-    { y: 6.45, count: 4, w: 3.65, l: 3.5, pitch: 0.34, arch: 0.48, vFold: 0.38, yawOff: 0.48 },
-    { y: 8.05, count: 4, w: 3.2, l: 3.05, pitch: 0.28, arch: 0.4, vFold: 0.34, yawOff: 1.24 },
-    { y: 9.65, count: 3, w: 2.8, l: 2.65, pitch: 0.22, arch: 0.32, vFold: 0.3, yawOff: 0.28 },
-    { y: 11.2, count: 3, w: 2.35, l: 2.25, pitch: 0.14, arch: 0.24, vFold: 0.24, yawOff: 1.38 },
-    { y: 12.6, count: 3, w: 1.85, l: 1.72, pitch: 0.05, arch: 0.16, vFold: 0.18, yawOff: 0.72 },
+    { y: 2.55, count: 8, w: 6.35, l: 5.55, pitch: 0.5, arch: 0.82, vFold: 0.7, yawOff: 0.15 },
+    { y: 3.85, count: 8, w: 5.95, l: 5.15, pitch: 0.46, arch: 0.74, vFold: 0.64, yawOff: 0.54 },
+    { y: 5.15, count: 7, w: 5.45, l: 4.7, pitch: 0.4, arch: 0.64, vFold: 0.56, yawOff: 0.18 },
+    { y: 6.45, count: 7, w: 4.9, l: 4.2, pitch: 0.34, arch: 0.54, vFold: 0.5, yawOff: 0.82 },
+    { y: 7.75, count: 7, w: 4.3, l: 3.7, pitch: 0.28, arch: 0.44, vFold: 0.42, yawOff: 0.34 },
+    { y: 9.05, count: 6, w: 3.7, l: 3.15, pitch: 0.22, arch: 0.34, vFold: 0.36, yawOff: 1.02 },
+    { y: 10.35, count: 6, w: 3.05, l: 2.6, pitch: 0.16, arch: 0.24, vFold: 0.28, yawOff: 0.5 },
+    { y: 11.65, count: 5, w: 2.4, l: 2.05, pitch: 0.1, arch: 0.16, vFold: 0.22, yawOff: 1.18 },
+    { y: 12.9, count: 4, w: 1.75, l: 1.52, pitch: 0.04, arch: 0.08, vFold: 0.16, yawOff: 0.72 },
   ];
 
   const _m = new THREE.Matrix4();
@@ -190,10 +192,10 @@ function buildPineCanopyCardGeometry(): THREE.BufferGeometry {
     }
   }
 
-  // Two crossed vertical crown spire cards so top-down overview & closeups have a crisp leader tip
-  for (let i = 0; i < 2; i++) {
-    const spireCard = makeCurvedCard(2.45, 4.1, 0.22, 0.0, 0.82, 1.0);
-    _e.set(-Math.PI * 0.5, i * Math.PI * 0.5 + 0.35, 0, 'YXZ');
+  // Crossed vertical crown spire cards so top-down overview & closeups have a crisp leader tip
+  for (let i = 0; i < 3; i++) {
+    const spireCard = makeCurvedCard(2.65, 4.35, 0.24, 0.0, 0.82, 1.0);
+    _e.set(-Math.PI * 0.5, i * (Math.PI / 3) + 0.28, 0, 'YXZ');
     _q.setFromEuler(_e);
     _t.set(0, 12.2, 0);
     _m.compose(_t, _q, _s);
@@ -230,8 +232,8 @@ function buildPineCanopyCardGeometry(): THREE.BufferGeometry {
  * Ultra-lightweight 4-triangle crossed-plane conifer impostor for distant valley slopes.
  */
 function buildFarPineCrossGeometry(): THREE.BufferGeometry {
-  const halfW = 5.1;
-  const height = 16.0;
+  const halfW = 6.4;
+  const height = 16.4;
   const verts: number[] = [];
   const uvs: number[] = [];
   const normals: number[] = [];
@@ -346,17 +348,18 @@ export function buildGraniteWorld(
 
   // --- 1. Sculpted Flat-Shaded Alpine Valley & Surrounding Mountain Rim ---
   const size = 2900;
-  const segs = 108;
+  const segs = 128;
   const tGeom = new THREE.PlaneGeometry(size, size, segs, segs);
   tGeom.rotateX(-Math.PI * 0.5);
   const pos = tGeom.attributes.position as THREE.BufferAttribute;
   const colors = new Float32Array(pos.count * 3);
 
-  const colRiverbed = new THREE.Color(0x526470);
-  const colValleyPine = new THREE.Color(0x4b5f47);
-  const colGraniteLow = new THREE.Color(0x7c766d);
-  const colGraniteWarm = new THREE.Color(0xb6a48e);
-  const colGranitePeak = new THREE.Color(0xd2c4b0);
+  const colRiverbed = new THREE.Color(0x4e6a68);
+  const colValleyMeadow = new THREE.Color(0x6d8a52);
+  const colValleyPine = new THREE.Color(0x5c7548);
+  const colGraniteLow = new THREE.Color(0x9a8f80);
+  const colGraniteWarm = new THREE.Color(0xcbb89e);
+  const colGranitePeak = new THREE.Color(0xe4d6c4);
   const tmpC = new THREE.Color();
 
   for (let i = 0; i < pos.count; i++) {
@@ -364,20 +367,38 @@ export function buildGraniteWorld(
     const z = pos.getZ(i);
     const y = terrainHeightAt(x, z);
     pos.setY(i, y);
+  }
 
-    if (y < -130) {
+  const rowStride = segs + 1;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    const y = pos.getY(i);
+    const ix = i % rowStride;
+    const iz = Math.floor(i / rowStride);
+    const yL = pos.getY(iz * rowStride + Math.max(0, ix - 1));
+    const yR = pos.getY(iz * rowStride + Math.min(segs, ix + 1));
+    const yD = pos.getY(Math.max(0, iz - 1) * rowStride + ix);
+    const yU = pos.getY(Math.min(segs, iz + 1) * rowStride + ix);
+    const slope = Math.hypot(yR - yL, yU - yD) / Math.max(8, (size / segs) * 2);
+
+    if (y < -128) {
       tmpC.copy(colRiverbed);
-    } else if (y < -95) {
-      tmpC.copy(colRiverbed).lerp(colValleyPine, smoothstep(-130, -95, y));
-    } else if (y < -18) {
-      tmpC.copy(colValleyPine).lerp(colGraniteLow, smoothstep(-95, -18, y));
-    } else if (y < 95) {
-      tmpC.copy(colGraniteLow).lerp(colGraniteWarm, smoothstep(-18, 95, y));
+    } else if (y < -88) {
+      tmpC.copy(colRiverbed).lerp(colValleyMeadow, smoothstep(-128, -88, y));
+    } else if (y < -22) {
+      tmpC.copy(colValleyMeadow).lerp(colValleyPine, smoothstep(-88, -22, y));
+    } else if (y < 88) {
+      tmpC.copy(colValleyPine).lerp(colGraniteLow, smoothstep(-22, 88, y));
+    } else if (y < 170) {
+      tmpC.copy(colGraniteLow).lerp(colGraniteWarm, smoothstep(88, 170, y));
     } else {
-      tmpC.copy(colGraniteWarm).lerp(colGranitePeak, smoothstep(95, 220, y));
+      tmpC.copy(colGraniteWarm).lerp(colGranitePeak, smoothstep(170, 260, y));
     }
-    // Subtle organic facet tint jitter
-    const jitter = (rand() - 0.5) * 0.04;
+    if (slope > 0.42) tmpC.lerp(colGraniteWarm, Math.min(0.55, (slope - 0.42) * 0.7));
+    const meadowPatch = 0.5 + 0.5 * Math.sin(x * 0.007 + z * 0.005);
+    if (y > -90 && y < 18 && slope < 0.32) tmpC.lerp(colValleyMeadow, 0.16 + meadowPatch * 0.26);
+    const jitter = (rand() - 0.5) * 0.018;
     tmpC.offsetHSL(0, 0, jitter);
     colors[i * 3] = tmpC.r;
     colors[i * 3 + 1] = tmpC.g;
@@ -389,8 +410,9 @@ export function buildGraniteWorld(
 
   const tMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
+    ...(terrainPbr.map ? { map: terrainPbr.map } : {}),
     normalMap: terrainPbr.normalMap,
-    normalScale: new THREE.Vector2(1.05, 1.05),
+    normalScale: new THREE.Vector2(0.48, 0.48),
     roughnessMap: terrainPbr.roughnessMap,
     roughness: 0.95,
     metalness: 0.02,
@@ -404,7 +426,6 @@ export function buildGraniteWorld(
   // so placed pines, boulders, and piers never float above or sink through coarse facets.
   const halfSize = size * 0.5;
   const cellSize = size / segs;
-  const rowStride = segs + 1;
   const sampleMeshY = (x: number, z: number): number => {
     const gx = Math.max(0, Math.min(segs - 1e-4, (x + halfSize) / cellSize));
     const gz = Math.max(0, Math.min(segs - 1e-4, (z + halfSize) / cellSize));
@@ -438,8 +459,9 @@ export function buildGraniteWorld(
   const rVerts: number[] = [];
   const rUvs: number[] = [];
   const rIdx: number[] = [];
-  const rSegs = 60;
-  const rHalfW = 48;
+  const rSegs = 84;
+  const rAcross = 6;
+  const rHalfW = 52;
   for (let i = 0; i <= rSegs; i++) {
     const u = i / rSegs;
     const p = riverCurve.getPoint(u);
@@ -447,13 +469,22 @@ export function buildGraniteWorld(
     const rx = -tg.z;
     const rz = tg.x;
     const rl = Math.hypot(rx, rz) || 1;
-    const nx = (rx / rl) * rHalfW;
-    const nz = (rz / rl) * rHalfW;
-    rVerts.push(p.x - nx, p.y, p.z - nz, p.x + nx, p.y, p.z + nz);
-    rUvs.push(0, u * 16, 1, u * 16);
+    const nx = rx / rl;
+    const nz = rz / rl;
+    for (let j = 0; j <= rAcross; j++) {
+      const v = j / rAcross;
+      const lat = (v - 0.5) * 2 * rHalfW;
+      rVerts.push(p.x + nx * lat, p.y, p.z + nz * lat);
+      rUvs.push(v, u * 18);
+    }
     if (i < rSegs) {
-      const a = i * 2;
-      rIdx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      for (let j = 0; j < rAcross; j++) {
+        const a = i * (rAcross + 1) + j;
+        const b = a + 1;
+        const c = a + (rAcross + 1);
+        const d = c + 1;
+        rIdx.push(a, c, b, b, c, d);
+      }
     }
   }
   const rGeom = new THREE.BufferGeometry();
@@ -464,8 +495,8 @@ export function buildGraniteWorld(
   const riverUniforms = {
     uTime: { value: 0 },
     uSunDir: { value: new THREE.Vector3(0.32, 0.24, -0.92).normalize() },
-    uDeepColor: { value: new THREE.Color(0x1f4354) },
-    uShallowColor: { value: new THREE.Color(0x4b747a) },
+    uDeepColor: { value: new THREE.Color(0x163e4e) },
+    uShallowColor: { value: new THREE.Color(0x4f8a84) },
     uSkyZenith: { value: new THREE.Color(0x4c73a8) },
     uSkyHorizon: { value: new THREE.Color(GRANITE_FOG_COLOR) },
     uSunColor: { value: new THREE.Color(0xffdfa6) },
@@ -478,11 +509,20 @@ export function buildGraniteWorld(
   const rMat = new THREE.ShaderMaterial({
     uniforms: riverUniforms,
     vertexShader: /* glsl */ `
+      uniform float uTime;
       varying vec2 vUv;
       varying vec3 vWorldPos;
+      varying float vSwell;
       void main() {
         vUv = uv;
-        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vec3 pos = position;
+        float swell =
+          sin(pos.x * 0.028 + uTime * 0.55) * 0.72 +
+          sin(pos.z * 0.034 - uTime * 0.47) * 0.58 +
+          sin((pos.x * 0.6 + pos.z) * 0.022 + uTime * 0.31) * 0.36;
+        pos.y += swell;
+        vSwell = swell;
+        vec4 wp = modelMatrix * vec4(pos, 1.0);
         vWorldPos = wp.xyz;
         gl_Position = projectionMatrix * viewMatrix * wp;
       }
@@ -502,6 +542,7 @@ export function buildGraniteWorld(
       uniform sampler2D uNormalMap;
       varying vec2 vUv;
       varying vec3 vWorldPos;
+      varying float vSwell;
 
       float hash21(vec2 p) {
         return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
@@ -543,6 +584,7 @@ export function buildGraniteWorld(
         float bankDist = min(vUv.x, 1.0 - vUv.x) * 2.0;
         float depthT = smoothstep(0.0, 0.55, bankDist);
         vec3 waterBase = mix(uShallowColor, uDeepColor, depthT);
+        waterBase += vec3(0.03, 0.05, 0.04) * clamp(vSwell * 0.8, -0.35, 0.45);
 
         // Schlick Fresnel sky reflection blending slate zenith into warm golden horizon
         float ndotv = max(dot(N, V), 0.0);
@@ -550,7 +592,7 @@ export function buildGraniteWorld(
         vec3 R = reflect(-V, N);
         float rElev = clamp(R.y, 0.0, 1.0);
         vec3 skyRefl = mix(uSkyHorizon, uSkyZenith, smoothstep(0.0, 0.58, rElev));
-        vec3 col = mix(waterBase, skyRefl, clamp(fresnel * 0.88, 0.0, 0.92));
+        vec3 col = mix(waterBase, skyRefl, clamp(fresnel * 0.52, 0.0, 0.72));
 
         // Golden-hour solar shimmer & tight specular sparkle across ripples
         vec3 L = normalize(uSunDir);
@@ -671,7 +713,7 @@ export function buildGraniteWorld(
     color: 0xffffff,
     ...(pineBoughPbr.map ? { map: pineBoughPbr.map } : {}),
     ...(pineBoughPbr.normalMap ? { normalMap: pineBoughPbr.normalMap, normalScale: new THREE.Vector2(1.0, 1.0) } : {}),
-    alphaTest: 0.36,
+    alphaTest: 0.18,
     side: THREE.DoubleSide,
     vertexColors: true,
     roughness: 0.86,
@@ -682,16 +724,41 @@ export function buildGraniteWorld(
   const farPineMat = new THREE.MeshLambertMaterial({
     color: 0xffffff,
     ...(farPineTex ? { map: farPineTex } : {}),
-    alphaTest: 0.34,
+    alphaTest: 0.22,
     side: THREE.DoubleSide,
   });
 
-  const maxPines = isMobile ? 240 : 420;
+  const maxPines = isMobile ? 260 : 560;
   const nearPineMatrices: THREE.Matrix4[] = [];
   const nearPineColors: THREE.Color[] = [];
   const farPineMatrices: THREE.Matrix4[] = [];
   const farPineColors: THREE.Color[] = [];
   const _up = new THREE.Vector3(0, 1, 0);
+  const canopyRadiusScale = 6.15;
+
+  const pushPine = (
+    px: number,
+    pz: number,
+    py: number,
+    sx: number,
+    sy: number,
+    sz: number,
+    detailed: boolean
+  ) => {
+    _pos.set(px, py, pz);
+    _quat.setFromAxisAngle(_up, rand() * Math.PI * 2);
+    _scl.set(sx, sy, sz);
+    _m4.compose(_pos, _quat, _scl);
+    const tint = new THREE.Color(1, 1, 1);
+    tint.offsetHSL((rand() - 0.5) * 0.04, (rand() - 0.5) * 0.08, (rand() - 0.5) * 0.14);
+    if (detailed) {
+      nearPineMatrices.push(_m4.clone());
+      nearPineColors.push(tint);
+    } else {
+      farPineMatrices.push(_m4.clone());
+      farPineColors.push(tint);
+    }
+  };
 
   // Helper to place a distant valley pine only if clear of roadbed AND Half Dome sightline cone
   const tryAddFarPine = (px: number, pz: number, pyOverride: number | null, scaleMin: number, scaleMax: number) => {
@@ -702,20 +769,13 @@ export function buildGraniteWorld(
     const sx = sc * (0.9 + rand() * 0.22);
     const sy = sc * (0.95 + rand() * 0.35);
     const sz = sc * (0.9 + rand() * 0.22);
-    const maxCanopyR = Math.max(sx, sz) * 4.25;
+    const maxCanopyR = Math.max(sx, sz) * canopyRadiusScale;
     const info = closestRoadInfo(px, pz);
-    if (info.dist < info.roadHalfW + Math.max(9.5, maxCanopyR + 0.8)) return;
+    if (info.dist < info.roadHalfW + Math.max(16.0, maxCanopyR + 3.2)) return;
 
     const py = pyOverride !== null ? pyOverride : sampleMeshY(px, pz) - 1.8;
-    _pos.set(px, py, pz);
-    _quat.setFromAxisAngle(_up, rand() * Math.PI * 2);
-    _scl.set(sx, sy, sz);
-    _m4.compose(_pos, _quat, _scl);
-
-    const tint = new THREE.Color(1, 1, 1);
-    tint.offsetHSL((rand() - 0.5) * 0.04, (rand() - 0.5) * 0.08, (rand() - 0.5) * 0.14);
-    farPineMatrices.push(_m4.clone());
-    farPineColors.push(tint);
+    const detailed = !isMobile && info.dist < 420;
+    pushPine(px, pz, py, sx, sy, sz, detailed);
   };
 
   // 4a. Roadside framing evergreens (detailed 3D bark + V-fold branch cards)
@@ -724,38 +784,55 @@ export function buildGraniteWorld(
     const f = trackFrames[i];
     if (f.t >= 0.415 && f.t <= 0.585) continue;
     const side = i % 4 === 0 ? -1 : 1;
-    const sc = 1.25 + rand() * 1.15;
+    const sc = 1.18 + rand() * 0.95;
     const sx = sc * (0.9 + rand() * 0.22);
     const sy = sc * (1.05 + rand() * 0.4);
     const sz = sc * (0.9 + rand() * 0.22);
-    const maxCanopyR = Math.max(sx, sz) * 4.25;
-    const offset = f.width * 0.5 + Math.max(10.0, maxCanopyR + 1.2) + rand() * 12.0;
+    const maxCanopyR = Math.max(sx, sz) * canopyRadiusScale;
+    const offset = f.width * 0.5 + Math.max(18.0, maxCanopyR + 4.2) + rand() * 16.0;
     const px = f.position.x + f.binormal.x * side * offset;
     const pz = f.position.z + f.binormal.z * side * offset;
     const info = closestRoadInfo(px, pz);
-    if (info.dist < info.roadHalfW + maxCanopyR + 0.8) continue;
+    if (info.dist < info.roadHalfW + maxCanopyR + 1.6) continue;
     if (pz < 40 && pz > -1050 && Math.abs(px + 268) < 26) continue;
     const ty = sampleMeshY(px, pz);
     const py = ty - 2.2;
-    _pos.set(px, py, pz);
-    _quat.setFromAxisAngle(_up, rand() * Math.PI * 2);
-    _scl.set(sx, sy, sz);
-    _m4.compose(_pos, _quat, _scl);
-    nearPineMatrices.push(_m4.clone());
-    const tint = new THREE.Color(1, 1, 1);
-    tint.offsetHSL((rand() - 0.5) * 0.04, (rand() - 0.5) * 0.08, (rand() - 0.5) * 0.14);
-    nearPineColors.push(tint);
+    const tintReady = nearPineMatrices.length + farPineMatrices.length < maxPines;
+    if (!tintReady) break;
+    pushPine(px, pz, py, sx, sy, sz, true);
   }
 
-  // 4b. Dense alpine valley forest carpet (ultra-lightweight 4-tri crossed impostors, no shadow casting)
-  for (let k = 0; k < 680 && nearPineMatrices.length + farPineMatrices.length < maxPines; k++) {
+  // 4b. Clustered alpine groves so the valley reads as forest masses instead of scattered spikes
+  const groveCount = isMobile ? 16 : 28;
+  for (let g = 0; g < groveCount && nearPineMatrices.length + farPineMatrices.length < maxPines; g++) {
+    const gx = (rand() - 0.5) * 1680 - 20;
+    const gz = (rand() - 0.5) * 1680 - 40;
+    const riverX = -155 + Math.sin(gz * 0.0029 + 0.4) * 185;
+    if (Math.abs(gx - riverX) < 78) continue;
+    if (gz < 40 && gz > -1050 && Math.abs(gx + 268) < 48) continue;
+    const gInfo = closestRoadInfo(gx, gz);
+    if (gInfo.dist < gInfo.roadHalfW + 36) continue;
+    const gy = sampleMeshY(gx, gz);
+    if (gy > 28) continue;
+    const members = isMobile ? 5 : 8;
+    for (let m = 0; m < members; m++) {
+      const px = gx + (rand() - 0.5) * 46;
+      const pz = gz + (rand() - 0.5) * 46;
+      const ty = sampleMeshY(px, pz);
+      if (ty > 36) continue;
+      tryAddFarPine(px, pz, ty - 1.6, 1.35, 2.55);
+    }
+  }
+
+  // 4c. Remaining valley fill, still clustered rather than uniform noise
+  for (let k = 0; k < 520 && nearPineMatrices.length + farPineMatrices.length < maxPines; k++) {
     const px = (rand() - 0.5) * 2050 - 30;
     const pz = (rand() - 0.5) * 2050 - 60;
     const riverX = -155 + Math.sin(pz * 0.0029 + 0.4) * 185;
     if (Math.abs(px - riverX) < 62) continue;
     const ty = sampleMeshY(px, pz);
     if (ty > 42) continue;
-    tryAddFarPine(px, pz, ty - 1.6, 1.45, 2.95);
+    tryAddFarPine(px, pz, ty - 1.6, 1.35, 2.75);
   }
 
   const pineTrunkInst = new THREE.InstancedMesh(pineTrunkGeom, pineTrunkMat, nearPineMatrices.length);
@@ -798,55 +875,64 @@ export function buildGraniteWorld(
   disposables.push(pineTrunkGeom, pineTrunkMat, pineCanopyGeom, pineCanopyMat, farPineGeom, farPineMat);
 
   // --- 5. Faceted Granite Valley Boulders ---
-  const boulderGeom = new THREE.DodecahedronGeometry(1, 0);
+  const boulderGeom = new THREE.IcosahedronGeometry(1, 1);
+  boulderGeom.computeVertexNormals();
   const bPos = boulderGeom.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < bPos.count; i++) {
     const nx = bPos.getX(i);
     const ny = bPos.getY(i);
     const nz = bPos.getZ(i);
-    const f = 0.85 + Math.abs(Math.sin(nx * 4.3 + nz * 3.1 + ny * 2.7)) * 0.34;
-    bPos.setXYZ(i, nx * f * 1.15, ny * f * 0.78, nz * f);
+    const f =
+      0.78 +
+      Math.abs(Math.sin(nx * 5.1 + nz * 3.7 + ny * 2.9)) * 0.34 +
+      Math.cos(nx * 2.8 - ny * 4.2) * 0.12 +
+      Math.sin(nz * 6.4 + nx * 1.7) * 0.08;
+    bPos.setXYZ(i, nx * f * 1.22, ny * f * 0.82, nz * f * 1.04);
   }
   boulderGeom.computeVertexNormals();
   const boulderMat = new THREE.MeshStandardMaterial({
-    color: 0xd0c6b8,
+    color: 0xe0d6c8,
     map: boulderPbr.map,
     normalMap: boulderPbr.normalMap,
     normalScale: new THREE.Vector2(1.25, 1.25),
     roughnessMap: boulderPbr.roughnessMap,
     roughness: 0.94,
     metalness: 0.02,
+    flatShading: true,
   });
 
-  const boulderCount = isMobile ? 110 : 175;
+  const boulderCount = isMobile ? 124 : 196;
   const bInst = new THREE.InstancedMesh(boulderGeom, boulderMat, boulderCount);
   let bPlaced = 0;
   // 5a. Dramatic granite cliff outcrops hugging the outer flank of the carved split tunnel (so it looks blasted through rock!)
-  for (let i = 0; i < trackFrames.length && bPlaced < 26; i++) {
+  for (let i = 0; i < trackFrames.length && bPlaced < 48; i++) {
     const f = trackFrames[i];
-    if (f.t < 0.442 || f.t > 0.558) continue;
+    if (f.t < 0.438 || f.t > 0.562) continue;
     if (i % 2 !== 0) continue;
-    const sc = 7.5 + rand() * 5.0;
-    const sx = sc * 1.1;
-    const sy = sc * 1.45;
-    const sz = sc * 1.25;
-    // Account for dodecahedron vertex noise (<=1.19x) & x-stretch (1.15x) so inner face kisses the tunnel outer wall without intruding
-    const maxHorizR = Math.max(sx * 1.15, sz) * 1.19;
-    const offset = f.width * 0.5 + maxHorizR + 1.4;
-    const bx = f.position.x - f.binormal.x * offset;
-    const bz = f.position.z - f.binormal.z * offset;
-    const info = closestRoadInfo(bx, bz);
-    if (info.dist - maxHorizR < info.roadHalfW + 0.8) continue;
-    const by = f.position.y + 1.8 + rand() * 6.5;
-    _pos.set(bx, by, bz);
-    _quat.setFromEuler(new THREE.Euler(rand() * 0.25, rand() * Math.PI * 2, rand() * 0.25));
-    _scl.set(sx, sy, sz);
-    _m4.compose(_pos, _quat, _scl);
-    bInst.setMatrixAt(bPlaced, _m4);
-    const col = new THREE.Color(0x7c756c);
-    col.offsetHSL(0, 0, (rand() - 0.5) * 0.12);
-    bInst.setColorAt(bPlaced, col);
-    bPlaced++;
+    const cluster = 2 + (i % 3 === 0 ? 1 : 0);
+    for (let c = 0; c < cluster && bPlaced < 48; c++) {
+      const sc = 6.4 + rand() * 9.6;
+      const sx = sc * (0.72 + rand() * 0.7);
+      const sy = sc * (0.85 + rand() * 0.95);
+      const sz = sc * (0.78 + rand() * 0.62);
+      const maxHorizR = Math.max(sx * 1.22, sz) * 1.18;
+      const offset = f.width * 0.5 + maxHorizR + 1.4 + c * 5.8;
+      const along = (rand() - 0.5) * 10.0;
+      const bx = f.position.x - f.binormal.x * offset + f.tangent.x * along;
+      const bz = f.position.z - f.binormal.z * offset + f.tangent.z * along;
+      const info = closestRoadInfo(bx, bz);
+      if (info.dist - maxHorizR < info.roadHalfW + 0.8) continue;
+      const by = f.position.y - 1.4 + rand() * 7.4 - c * 1.8;
+      _pos.set(bx, by, bz);
+      _quat.setFromEuler(new THREE.Euler((rand() - 0.5) * 0.9, rand() * Math.PI * 2, (rand() - 0.5) * 0.8));
+      _scl.set(sx, sy, sz);
+      _m4.compose(_pos, _quat, _scl);
+      bInst.setMatrixAt(bPlaced, _m4);
+      const col = new THREE.Color(0xd4c8b8);
+      col.offsetHSL((rand() - 0.5) * 0.03, (rand() - 0.5) * 0.05, (rand() - 0.5) * 0.1);
+      bInst.setColorAt(bPlaced, col);
+      bPlaced++;
+    }
   }
   // 5b. Scattered valley & embankment boulders
   for (let k = 0; k < 380 && bPlaced < boulderCount; k++) {
@@ -867,7 +953,7 @@ export function buildGraniteWorld(
     _scl.set(sx, sy, sz);
     _m4.compose(_pos, _quat, _scl);
     bInst.setMatrixAt(bPlaced, _m4);
-    const col = new THREE.Color(0x9a9085);
+    const col = new THREE.Color(0xb7ab9c);
     col.offsetHSL(0, 0, (rand() - 0.5) * 0.14);
     bInst.setColorAt(bPlaced, col);
     bPlaced++;
@@ -935,31 +1021,69 @@ export function buildGraniteWorld(
   const wfTopY = 104;
   const wfHeight = wfTopY - wfBaseY;
 
-  // Sculpted granite cliff buttress backing the falls
-  const cliffGeom = new THREE.CylinderGeometry(72, 138, wfHeight + 48, 7, 3);
-  const cPos = cliffGeom.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < cPos.count; i++) {
-    const cx = cPos.getX(i);
-    const cy = cPos.getY(i);
-    const cz = cPos.getZ(i);
-    const jit = 0.88 + Math.abs(Math.sin(cx * 0.05 + cy * 0.04 + cz * 0.06)) * 0.24;
-    cPos.setXYZ(i, cx * jit, cy, cz * jit);
-  }
-  cliffGeom.computeVertexNormals();
+  // Recessed granite gorge: irregular crag masses flanking a visible cascade
   const cliffMat = new THREE.MeshStandardMaterial({
-    color: 0xbbb0a0,
+    color: 0xb7ab9c,
     map: boulderPbr.map,
     normalMap: boulderPbr.normalMap,
-    normalScale: new THREE.Vector2(1.3, 1.3),
+    normalScale: new THREE.Vector2(1.15, 1.15),
     roughnessMap: boulderPbr.roughnessMap,
     roughness: 0.94,
     metalness: 0.02,
+    flatShading: true,
   });
-  const cliffMesh = new THREE.Mesh(cliffGeom, cliffMat);
-  cliffMesh.position.set(wfX - 68, wfBaseY + wfHeight * 0.5 + 8, wfZ - 14);
-  cliffMesh.rotation.y = 0.35;
-  waterfallGroup.add(cliffMesh);
-  disposables.push(cliffGeom, cliffMat);
+  const mossMat = new THREE.MeshStandardMaterial({
+    color: 0x5d7348,
+    roughness: 0.92,
+    metalness: 0.0,
+    flatShading: true,
+  });
+  disposables.push(cliffMat, mossMat);
+
+  const cragSpecs: Array<[number, number, number, number, number, number, number]> = [
+    [wfX - 78, wfBaseY + wfHeight * 0.48, wfZ - 28, 92, wfHeight * 0.72, 48, 0.22],
+    [wfX - 18, wfBaseY + wfHeight * 0.52, wfZ - 46, 64, wfHeight * 0.78, 42, -0.18],
+    [wfX + 48, wfBaseY + wfHeight * 0.46, wfZ - 34, 58, wfHeight * 0.7, 38, 0.31],
+    [wfX - 52, wfBaseY + 28, wfZ - 8, 54, 46, 32, 0.12],
+    [wfX + 22, wfBaseY + 24, wfZ - 4, 48, 40, 28, -0.24],
+    [wfX - 96, wfBaseY + wfHeight * 0.28, wfZ + 6, 42, wfHeight * 0.42, 30, 0.4],
+    [wfX + 62, wfBaseY + wfHeight * 0.3, wfZ + 2, 40, wfHeight * 0.4, 28, -0.36],
+    [wfX - 8, wfBaseY + wfHeight + 6, wfZ - 22, 46, 18, 22, 0.08],
+  ];
+  for (let f = 0; f < cragSpecs.length; f++) {
+    const [cx, cy, cz, sx, sy, sz, rot] = cragSpecs[f];
+    const cragGeo = new THREE.DodecahedronGeometry(1, 1);
+    const cp = cragGeo.attributes.position as THREE.BufferAttribute;
+    for (let k = 0; k < cp.count; k++) {
+      const vx = cp.getX(k);
+      const vy = cp.getY(k);
+      const vz = cp.getZ(k);
+      const jagged =
+        0.8 +
+        Math.sin(vx * 3.4 + f) * 0.16 +
+        Math.cos(vz * 2.7 - f * 1.1) * 0.12 +
+        Math.sin(vy * 4.1 + f) * 0.08;
+      cp.setXYZ(k, vx * jagged, vy * (vy > 0.15 ? 1.06 : 0.9), vz * jagged * 0.9);
+    }
+    const crag = cragGeo.toNonIndexed();
+    cragGeo.dispose();
+    crag.computeVertexNormals();
+    const mesh = new THREE.Mesh(crag, cliffMat);
+    mesh.position.set(cx, cy, cz);
+    mesh.scale.set(sx, sy, sz);
+    mesh.rotation.set(0.04 * (f % 3), rot, 0.03 * ((f % 2) * 2 - 1));
+    mesh.receiveShadow = true;
+    waterfallGroup.add(mesh);
+    disposables.push(crag);
+
+    const capGeo = new THREE.DodecahedronGeometry(1, 0);
+    const cap = new THREE.Mesh(capGeo, mossMat);
+    cap.position.set(cx + 4, cy + sy * 0.42, cz + 8);
+    cap.scale.set(sx * 0.22, 4.2, sz * 0.28);
+    cap.rotation.set(0.2, rot, 0.1);
+    waterfallGroup.add(cap);
+    disposables.push(capGeo);
+  }
 
   // Scrolling foam ribbon texture (deterministic, works cleanly in Node test env too)
   let wfTex: THREE.CanvasTexture | null = null;
@@ -989,17 +1113,17 @@ export function buildGraniteWorld(
     }
   }
 
-  // Gently arched falling-water curtain (widens subtly near the plunge pool & spills outward from cliff lip)
-  const wfGeom = new THREE.PlaneGeometry(46, wfHeight, 6, 16);
+  // Bowed parabolic cascade curtain inset into the flanking crags
+  const wfGeom = new THREE.PlaneGeometry(78, wfHeight, 10, 22);
   const wfPos = wfGeom.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < wfPos.count; i++) {
     const px = wfPos.getX(i);
     const py = wfPos.getY(i);
     const v = (py + wfHeight * 0.5) / wfHeight; // 0 = base, 1 = top lip
-    const widen = 1.0 + (1.0 - v) * 0.34;
-    const spillArc = Math.sin(v * Math.PI * 0.72) * 10.5 + (1.0 - v) * 14.0;
-    const rippleZ = Math.cos((px / 23) * Math.PI * 0.5) * 3.8;
-    wfPos.setXYZ(i, px * widen, py, spillArc + rippleZ);
+    const drop = 1.0 - v;
+    const widen = 1.0 + drop * 0.32;
+    const spillArc = 18.0 * (1.0 - Math.pow(v, 1.65)) + (1.0 - (px / 30) * (px / 30)) * 5.4;
+    wfPos.setXYZ(i, px * widen, py, spillArc);
   }
   wfGeom.computeVertexNormals();
 
@@ -1056,28 +1180,25 @@ export function buildGraniteWorld(
       }
 
       void main() {
-        // Dual scrolling foam layers (fast bright foreground streaks + slower deep veil)
-        float layerA = uHasTex > 0.5
-          ? texture2D(uTex, vec2(vUv.x * 1.15, vUv.y * 2.1 + uTime * 0.48)).r
-          : noise2(vec2(vUv.x * 14.0, vUv.y * 8.0 + uTime * 2.1));
-        float layerB = uHasTex > 0.5
-          ? texture2D(uTex, vec2(vUv.x * 1.85 + 0.37, vUv.y * 3.1 + uTime * 0.28)).r
-          : noise2(vec2(vUv.x * 22.0, vUv.y * 12.0 + uTime * 1.4));
-        float streaks = clamp(layerA * 0.65 + layerB * 0.55, 0.0, 1.0);
+        float flow = vUv.y * 8.4 + uTime * 0.72;
+        float s1 = noise2(vec2(vUv.x * 6.4, flow));
+        float s2 = noise2(vec2(vUv.x * 12.5 + 2.1, flow * 1.48 + 1.6));
+        float ribbon = smoothstep(0.36, 0.74, s1 * 0.58 + s2 * 0.42);
+        float thread = smoothstep(0.54, 0.88, s2);
+        float center = exp(-pow((vUv.x - 0.5) / 0.34, 2.0));
 
-        // Feathered organic edges so the curtain dissolves into cliff rock & rising mist
-        float edgeJitter = (noise2(vec2(vUv.x * 6.0, vUv.y * 9.0 + uTime * 0.6)) - 0.5) * 0.14;
-        float sideFade = smoothstep(0.0, 0.22, vUv.x + edgeJitter) * smoothstep(1.0, 0.78, vUv.x + edgeJitter);
-        float topFade = smoothstep(1.0, 0.9, vUv.y);
-        float bottomFade = smoothstep(0.0, 0.2, vUv.y);
+        float edgeJitter = (noise2(vec2(vUv.x * 6.0, vUv.y * 9.0 + uTime * 0.6)) - 0.5) * 0.16;
+        float sideFade = smoothstep(0.0, 0.2, vUv.x + edgeJitter) * smoothstep(1.0, 0.8, vUv.x + edgeJitter);
+        float topFoam = smoothstep(0.78, 0.98, vUv.y);
+        float botFoam = 1.0 - smoothstep(0.0, 0.28, vUv.y);
 
-        float foamMask = smoothstep(0.32, 0.86, streaks);
-        // More sunlit aerated white spray near the plunging bottom & sunlit right side
-        float sprayBoost = (1.0 - smoothstep(0.0, 0.42, vUv.y)) * 0.45 + smoothstep(0.35, 0.95, vUv.x) * 0.18;
-        vec3 col = mix(uWaterColor, uFoamColor, clamp(foamMask + sprayBoost, 0.0, 1.0));
-        col = mix(col, uSunTint, 0.18 + smoothstep(0.4, 1.0, vUv.x) * 0.18);
+        vec3 deepAqua = vec3(0.28, 0.48, 0.58);
+        vec3 aqua = vec3(0.62, 0.78, 0.82);
+        vec3 col = mix(deepAqua, aqua, ribbon * 0.68 + center * 0.22);
+        col = mix(col, uFoamColor, max(thread * 0.46, max(topFoam * 0.7, botFoam * 0.68)));
+        col = mix(col, uSunTint, 0.12 + smoothstep(0.4, 1.0, vUv.x) * 0.14);
 
-        float alpha = sideFade * topFade * bottomFade * (0.48 + 0.48 * foamMask);
+        float alpha = sideFade * (0.64 + 0.34 * ribbon) * smoothstep(0.0, 0.08, vUv.y) * smoothstep(1.0, 0.94, vUv.y);
         if (alpha < 0.02) discard;
 
         float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * vViewDist * vViewDist);
@@ -1090,9 +1211,9 @@ export function buildGraniteWorld(
     `,
   });
   const wfMesh = new THREE.Mesh(wfGeom, wfMat);
-  wfMesh.position.set(wfX + 20, wfBaseY + wfHeight * 0.5, wfZ + 12);
-  // Angle slightly toward the Vista Straight & Overview camera
-  wfMesh.rotation.y = Math.PI * 0.34;
+  wfMesh.position.set(wfX + 18, wfBaseY + wfHeight * 0.5, wfZ + 16);
+  // Face the cascade toward the valley overview and start straight
+  wfMesh.rotation.y = 0.22;
   waterfallGroup.add(wfMesh);
   disposables.push(wfGeom, wfMat);
 

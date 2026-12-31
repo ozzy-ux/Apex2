@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { createHalfDomeCliffPBR } from './granitePbrMaps';
 
-export const GRANITE_FOG_COLOR = 0xe4c9a6;
-export const GRANITE_FOG_DENSITY = 0.00015;
+export const GRANITE_FOG_COLOR = 0xd8c4aa;
+export const GRANITE_FOG_DENSITY = 0.00011;
 
 export interface GraniteSkyRig {
   group: THREE.Group;
@@ -96,70 +96,87 @@ function buildHalfDomeMonolith(maxAnisotropy = 4): { group: THREE.Group; disposa
   const group = new THREE.Group();
   group.name = 'HalfDomeMonolith';
 
-  // Sculpted Half Dome profile via deformed high-facet sphere slice
-  const geom = new THREE.IcosahedronGeometry(1, 4);
-  const pos = geom.attributes.position as THREE.BufferAttribute;
-  const colArr = new Float32Array(pos.count * 3);
+  // Hemispheric Half Dome: rounded granite crown with a vertical shear cliff on local -X
+  const rows = 30;
+  const segs = 56;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
+  const colBase = new THREE.Color(0xcfc3b4);
+  const colMid = new THREE.Color(0xddd3c6);
+  const colPeak = new THREE.Color(0xece4d8);
+  const colCliff = new THREE.Color(0xc4b8aa);
   const tmpColor = new THREE.Color();
+  const height = 690;
+  const radiusX = 455;
+  const radiusZ = 338;
 
-  const colLightGranite = new THREE.Color(0xdad2c7);
-  const colSummitGranite = new THREE.Color(0xe6dfd4);
-  const colLowerHaze = new THREE.Color(0xa6aeb8);
+  for (let iy = 0; iy <= rows; iy++) {
+    const v = iy / rows;
+    const phi = (1 - v) * Math.PI * 0.5;
+    const ring = Math.sin(phi);
+    const y = Math.cos(phi) * height - 36;
+    const cliffPlane = -radiusX * 0.18 * Math.max(0.22, ring);
 
-  for (let i = 0; i < pos.count; i++) {
-    let x = pos.getX(i);
-    let y = pos.getY(i);
-    let z = pos.getZ(i);
+    for (let ix = 0; ix <= segs; ix++) {
+      const u = ix / segs;
+      const theta = u * Math.PI * 2;
+      let x = Math.cos(theta) * ring * radiusX;
+      let z = Math.sin(theta) * ring * radiusZ;
 
-    // Flatten the bottom into a wide mountain base Skirt
-    if (y < -0.15) {
-      const skirt = 1 + Math.abs(y + 0.15) * 0.9;
-      x *= skirt;
-      z *= skirt;
-    }
-
-    // Iconic vertical shear face on the left-front side (-X slightly facing camera)
-    if (x < -0.18 && y > -0.35) {
-      const shearPull = Math.min(1, (-x - 0.18) / 0.82);
-      x = -0.18 - shearPull * 0.16;
-      // Subtle granite brow overhang at the very top of the sheer cliff
-      if (y > 0.62) {
-        x -= (y - 0.62) * 0.22;
+      if (x < cliffPlane) {
+        const cliffJitter =
+          Math.sin(z * 0.026 + y * 0.016) * 6.2 +
+          Math.cos(y * 0.038 - z * 0.02) * 4.1;
+        x = cliffPlane + cliffJitter;
+        if (v > 0.86) x -= (v - 0.86) * 16;
+      } else {
+        x += Math.sin(theta * 2.0 + v * 4.4) * 8.0 * ring;
+        z += Math.cos(theta * 3.0 - v * 3.1) * 5.6 * ring;
       }
+
+      const ledge = Math.sin(v * Math.PI * 15.0) * (x <= cliffPlane + 20 ? 2.4 : 5.8) * ring;
+      const radial = Math.hypot(x, z) || 1;
+      x += (x / radial) * ledge;
+      z += (z / radial) * ledge * 0.65;
+
+      const crag =
+        (Math.sin(x * 0.029 + z * 0.022) * 5.2 + Math.cos(y * 0.025 - x * 0.017) * 3.8) * ring;
+      x += crag * 0.4;
+      z += crag * 0.28;
+      const yy = y + crag * 0.14;
+
+      positions.push(x, yy, z);
+      uvs.push(u * 1.7, v * 1.4);
+
+      if (v < 0.42) tmpColor.copy(colBase).lerp(colMid, v / 0.42);
+      else tmpColor.copy(colMid).lerp(colPeak, (v - 0.42) / 0.58);
+      if (x < cliffPlane + 28) tmpColor.lerp(colCliff, 0.14);
+      const mineralJit = Math.sin(x * 0.02 + yy * 0.018 + z * 0.016) * 0.025;
+      tmpColor.offsetHSL(0, 0, mineralJit);
+      colors.push(tmpColor.r, tmpColor.g, tmpColor.b);
     }
-
-    // Sweeping rounded granite dome slope on the right (+X)
-    if (x >= -0.18 && y > -0.1) {
-      y *= 1.04 - Math.max(0, x) * 0.12;
-      x *= 1.18;
-    }
-
-    // Crisp horizontal stretching + subtle procedural crag facets
-    const crag =
-      Math.sin(x * 7.3 + z * 5.1) * 0.032 +
-      Math.cos(y * 9.2 - x * 4.4) * 0.025;
-    x = x * 520 + crag * 280;
-    y = (y + 0.35) * 560 + crag * 120;
-    z = z * 340 + crag * 180;
-
-    pos.setXYZ(i, x, y, z);
-
-    // Pure elevation-based valley mist -> clean Sierra granite tint so real directional light sculpts the face
-    const hNorm = Math.max(0, Math.min(1, y / 760));
-    if (hNorm < 0.55) {
-      tmpColor.copy(colLowerHaze).lerp(colLightGranite, hNorm / 0.55);
-    } else {
-      tmpColor.copy(colLightGranite).lerp(colSummitGranite, (hNorm - 0.55) / 0.45);
-    }
-    // Tiny subtle rock variation without faking shadow direction
-    const mineralJit = (Math.sin(x * 0.017 + y * 0.023 + z * 0.019) * 0.5) * 0.04;
-    tmpColor.offsetHSL(0, 0, mineralJit);
-    colArr[i * 3] = tmpColor.r;
-    colArr[i * 3 + 1] = tmpColor.g;
-    colArr[i * 3 + 2] = tmpColor.b;
   }
 
-  geom.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
+  const stride = segs + 1;
+  for (let iy = 0; iy < rows; iy++) {
+    for (let ix = 0; ix < segs; ix++) {
+      const a = iy * stride + ix;
+      const b = a + 1;
+      const c = a + stride;
+      const d = c + 1;
+      indices.push(a, c, b, b, c, d);
+    }
+  }
+
+  const indexed = new THREE.BufferGeometry();
+  indexed.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  indexed.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  indexed.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  indexed.setIndex(indices);
+  const geom = indexed.toNonIndexed();
+  indexed.dispose();
   geom.computeVertexNormals();
 
   const domePbr = createHalfDomeCliffPBR(maxAnisotropy);
@@ -167,14 +184,16 @@ function buildHalfDomeMonolith(maxAnisotropy = 4): { group: THREE.Group; disposa
     vertexColors: true,
     map: domePbr.map,
     normalMap: domePbr.normalMap,
-    normalScale: new THREE.Vector2(1.15, 1.15),
+    normalScale: new THREE.Vector2(0.72, 0.72),
     roughness: 0.92,
     metalness: 0.02,
+    flatShading: true,
   });
 
   const dome = new THREE.Mesh(geom, mat);
-  dome.position.set(-250, -185, -1620);
-  dome.rotation.y = 0.28;
+  dome.position.set(-250, -168, -1620);
+  // Keep the shear on the left of the silhouette so Overview and Drive read the Half Dome profile
+  dome.rotation.y = 0.18;
   group.add(dome);
   disposables.push(geom, mat, domePbr);
 
@@ -277,9 +296,13 @@ function buildHalfDomeMonolith(maxAnisotropy = 4): { group: THREE.Group; disposa
         // Add subtle cliff buttress ribs halfway down the mountain face
         const rib =
           Math.sin(theta * 19.0 + v * 3.1 + seedOffset) *
-          Math.sin(v * Math.PI) *
-          (maxHeight - minHeight) *
-          0.055;
+            Math.sin(v * Math.PI) *
+            (maxHeight - minHeight) *
+            0.085 +
+          Math.cos(theta * 31.0 - v * 4.4 + seedOffset) *
+            Math.sin(v * Math.PI) *
+            (maxHeight - minHeight) *
+            0.035;
         const y = baseY + hCrest * vCurve + rib;
         const rad = ridgeRadiusAt(theta, v);
         const px = Math.cos(theta) * rad;
@@ -342,13 +365,13 @@ function buildHalfDomeMonolith(maxAnisotropy = 4): { group: THREE.Group; disposa
     minHeight: 360,
     maxHeight: 820,
     radialNoise: 165,
-    segs: 160,
-    rows: 10,
+    segs: 176,
+    rows: 14,
     seedOffset: 0.4,
-    colBase: 0x7b8696,
-    colMid: 0x8f949e,
-    colPeak: 0xbcb6ac,
-    colSun: 0xdcc3a2,
+    colBase: 0x7a8490,
+    colMid: 0x9a948a,
+    colPeak: 0xcfc6b8,
+    colSun: 0xe4ccaa,
     dipDirX: -250,
     dipDirZ: -1620,
     dipStrength: 0.38,
@@ -363,13 +386,13 @@ function buildHalfDomeMonolith(maxAnisotropy = 4): { group: THREE.Group; disposa
     minHeight: 540,
     maxHeight: 1120,
     radialNoise: 240,
-    segs: 144,
-    rows: 6,
+    segs: 160,
+    rows: 9,
     seedOffset: 2.8,
-    colBase: 0x99a3b3,
-    colMid: 0xa6aab5,
-    colPeak: 0xc9c4be,
-    colSun: 0xe6ccb0,
+    colBase: 0x96a0ae,
+    colMid: 0xb0aaa2,
+    colPeak: 0xd8d2c8,
+    colSun: 0xecd6b8,
     dipDirX: -250,
     dipDirZ: -1620,
     dipStrength: 0.16,
@@ -386,10 +409,10 @@ export function createGraniteSky(maxAnisotropy = 4, renderer?: THREE.WebGLRender
 
   const sunDir = new THREE.Vector3(0.32, 0.24, -0.92).normalize();
   const horizonHex = GRANITE_FOG_COLOR;
-  const zenithColor = new THREE.Color(0x4c73a8);
-  const midSkyColor = new THREE.Color(0xadbdcc);
+  const zenithColor = new THREE.Color(0x4a78b0);
+  const midSkyColor = new THREE.Color(0xb4c4d2);
   const horizonColor = new THREE.Color(horizonHex);
-  const belowColor = new THREE.Color(0x8a95a6);
+  const belowColor = new THREE.Color(0x8d97a6);
 
   const skyGeom = new THREE.SphereGeometry(8200, 32, 20);
   const skyMat = new THREE.ShaderMaterial({
