@@ -17,6 +17,16 @@
   font-family: 'Oxanium', system-ui, sans-serif;
 }
 
+/* Solid menu color for now. To use a background image later, set:
+   background-image: url('/menu-background.jpg'); */
+.menu-stage {
+  background-color: #0c2244;
+  background-image: none;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
 .font-mono-tabular {
   font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
   font-variant-numeric: tabular-nums;

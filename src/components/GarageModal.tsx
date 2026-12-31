@@ -34,6 +34,7 @@ interface GarageModalProps {
   onChangePaint: (vehicleId: string, hex: string) => void;
   onEquip: (vehicleId: string) => void;
   onClose: () => void;
+  inRace?: boolean;
 }
 
 interface GarageListItem {
@@ -127,6 +128,7 @@ export function GarageModal({
   onChangePaint,
   onEquip,
   onClose,
+  inRace = false,
 }: GarageModalProps) {
   const [activeTab, setActiveTab] = useState<GarageTab>('all');
   const [selectedId, setSelectedId] = useState<string>(equippedId);
@@ -792,7 +794,7 @@ export function GarageModal({
                 }`}
               >
                 {isEquipped && <Check className="h-4 w-4" aria-hidden="true" />}
-                <span>{isEquipped ? 'Back to Track' : 'Equip & Race'}</span>
+                <span>{isEquipped ? (inRace ? 'Back to Track' : 'Equipped') : inRace ? 'Equip & Race' : 'Equip'}</span>
               </button>
             </div>
           </div>

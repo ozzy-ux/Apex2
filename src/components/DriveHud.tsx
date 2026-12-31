@@ -7,6 +7,7 @@ import {
   Crosshair,
   Flame,
   Radio,
+  Pause,
   RotateCcw,
   Shield,
   Trophy,
@@ -36,9 +37,13 @@ interface DriveHudProps {
   muted: boolean;
   touchInputRef: MutableRefObject<DriveInput>;
   powerUpActionRef: MutableRefObject<PowerUpActions | null>;
+  paused?: boolean;
   onOpenGarage: () => void;
   onToggleMute: () => void;
   onReset: () => void;
+  onPause: () => void;
+  onNextTrack: () => void;
+  onOpenSetup: () => void;
 }
 
 function PowerUpIcon({ type, className }: { type: PowerUpType; className?: string }) {
@@ -78,9 +83,13 @@ export function DriveHud({
   muted,
   touchInputRef,
   powerUpActionRef,
+  paused = false,
   onOpenGarage,
   onToggleMute,
   onReset,
+  onPause,
+  onNextTrack,
+  onOpenSetup,
 }: DriveHudProps) {
   const [isTouchDevice, setIsTouchDevice] = useState(false);
   const [held, setHeld] = useState({ left: false, right: false, gas: false, brakeDrift: false });
@@ -240,6 +249,29 @@ export function DriveHud({
               <RotateCcw className="h-4 w-4" aria-hidden="true" />
               <span>Race Again</span>
             </button>
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={onNextTrack}
+                className="rounded-xl border border-white/16 bg-white/8 px-2 py-2 text-[11px] font-semibold text-white transition-colors hover:bg-white/14"
+              >
+                Next Track
+              </button>
+              <button
+                type="button"
+                onClick={onOpenGarage}
+                className="rounded-xl border border-white/16 bg-white/8 px-2 py-2 text-[11px] font-semibold text-white transition-colors hover:bg-white/14"
+              >
+                Change Kart
+              </button>
+              <button
+                type="button"
+                onClick={onOpenSetup}
+                className="rounded-xl border border-white/16 bg-white/8 px-2 py-2 text-[11px] font-semibold text-white transition-colors hover:bg-white/14"
+              >
+                Setup
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -349,15 +381,29 @@ export function DriveHud({
           )}
         </button>
 
-        <button
-          type="button"
-          onClick={onReset}
-          title="Reset to start line (R)"
-          aria-label="Reset kart to start line"
-          className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/14 bg-[#0b1224]/90 text-slate-200 transition-colors hover:bg-[#13203d] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400"
-        >
-          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-        </button>
+        {!telemetry.raceFinished && (
+          <button
+            type="button"
+            onClick={onReset}
+            title="Reset to start line (R)"
+            aria-label="Reset kart to start line"
+            className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/14 bg-[#0b1224]/90 text-slate-200 transition-colors hover:bg-[#13203d] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400"
+          >
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        )}
+
+        {!telemetry.raceFinished && (
+          <button
+            type="button"
+            onClick={onPause}
+            title="Pause (Esc)"
+            aria-label="Pause race"
+            className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/14 bg-[#0b1224]/90 text-slate-200 transition-colors hover:bg-[#13203d] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400"
+          >
+            <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        )}
       </div>
 
       {/* Compact Speedometer, Race Position & Boost Meter */}
@@ -537,7 +583,7 @@ export function DriveHud({
       )}
 
       {/* Touch Driving Controls (auto-shown on coarse/touch screens during race) */}
-      {isTouchDevice && !telemetry.raceFinished && (() => {
+      {isTouchDevice && !telemetry.raceFinished && !paused && (() => {
         const activeIdx = telemetry.inventory[telemetry.selectedSlot] ? telemetry.selectedSlot : 0;
         const activeType = telemetry.inventory[activeIdx] ?? null;
         const activeCharges = telemetry.inventoryCharges?.[activeIdx] ?? (activeType ? 1 : 0);
