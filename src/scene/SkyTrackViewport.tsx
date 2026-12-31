@@ -407,16 +407,16 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
         scene.environmentIntensity = 0.65;
       }
       // Warm golden-hour alpine key sun shining from upper-right past Half Dome
-      skyRig.keyLight.color.setHex(0xffe0b2);
-      skyRig.keyLight.intensity = 2.65;
-      skyRig.keyLight.position.set(520, 390, -1420);
-      skyRig.hemiLight.color.setHex(0xa8c4e0);
-      skyRig.hemiLight.groundColor.setHex(0x7a6554);
-      skyRig.hemiLight.intensity = 1.28;
+      skyRig.keyLight.color.setHex(0xffe2b8);
+      skyRig.keyLight.intensity = 2.72;
+      skyRig.keyLight.position.set(480, 420, -1280);
+      skyRig.hemiLight.color.setHex(0xb8cce6);
+      skyRig.hemiLight.groundColor.setHex(0x7a6854);
+      skyRig.hemiLight.intensity = 1.42;
       skyRig.rimLight.color.setHex(0xffc988);
-      skyRig.rimLight.intensity = 0.96;
+      skyRig.rimLight.intensity = 0.78;
       skyRig.rimLight.position.set(-480, 260, 620);
-      renderer.toneMappingExposure = 1.04;
+      renderer.toneMappingExposure = 1.06;
     } else if (isSanctum) {
       skyRig.skyMesh.visible = false;
       sanctumSky = createSanctumSky(renderer, isMobile);

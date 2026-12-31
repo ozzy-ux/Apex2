@@ -79,13 +79,18 @@ function emptySet(): PBRMapSet {
 }
 
 /**
- * Alpine valley soil/granite/meadow micro-detail normal & roughness maps (tints via vertexColors).
+ * Alpine valley soil/granite/meadow albedo plus low-frequency normal & roughness.
+ * Large mottling keeps the valley from reading as high-frequency static at overview distance.
  */
 export function createTerrainDetailPBR(maxAnisotropy = 4): PBRMapSet {
   if (typeof document === 'undefined') return emptySet();
-  const size = 256;
+  const size = 512;
   const rand = createSeededRandom(6109);
 
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d')!;
   const h = document.createElement('canvas');
   h.width = size;
   h.height = size;
@@ -95,40 +100,90 @@ export function createTerrainDetailPBR(maxAnisotropy = 4): PBRMapSet {
   r.height = size;
   const rctx = r.getContext('2d')!;
 
+  ctx.fillStyle = '#efe6d8';
+  ctx.fillRect(0, 0, size, size);
   hctx.fillStyle = 'rgb(128,128,128)';
   hctx.fillRect(0, 0, size, size);
-  rctx.fillStyle = 'rgb(228,228,228)';
+  rctx.fillStyle = 'rgb(226,226,226)';
   rctx.fillRect(0, 0, size, size);
 
-  // Soft strata ridges
-  for (let i = 0; i < 42; i++) {
+  const drawWrappedEllipse = (
+    target: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    rx: number,
+    ry: number,
+    rot: number
+  ) => {
+    for (const ox of [-size, 0, size]) {
+      for (const oy of [-size, 0, size]) {
+        const px = x + ox;
+        const py = y + oy;
+        if (px + rx < 0 || px - rx > size || py + ry < 0 || py - ry > size) continue;
+        target.beginPath();
+        target.ellipse(px, py, rx, ry, rot, 0, Math.PI * 2);
+        target.fill();
+      }
+    }
+  };
+
+  // Broad meadow, granite, and forest-floor patches
+  for (let i = 0; i < 48; i++) {
     const x = rand() * size;
     const y = rand() * size;
-    const rad = 14 + rand() * 34;
-    const hv = Math.round(100 + rand() * 72);
-    hctx.fillStyle = `rgba(${hv},${hv},${hv},0.28)`;
-    hctx.beginPath();
-    hctx.ellipse(x, y, rad * 1.4, rad * 0.7, rand() * Math.PI, 0, Math.PI * 2);
-    hctx.fill();
+    const rx = 38 + rand() * 92;
+    const ry = 24 + rand() * 64;
+    const rot = rand() * Math.PI;
+    const kind = rand();
+    if (kind < 0.38) {
+      ctx.fillStyle = 'rgba(168, 184, 142, 0.22)';
+      rctx.fillStyle = 'rgba(206,206,206,0.22)';
+    } else if (kind < 0.7) {
+      ctx.fillStyle = 'rgba(214, 196, 168, 0.2)';
+      rctx.fillStyle = 'rgba(236,236,236,0.18)';
+    } else {
+      ctx.fillStyle = 'rgba(176, 164, 146, 0.18)';
+      rctx.fillStyle = 'rgba(188,188,188,0.2)';
+    }
+    drawWrappedEllipse(ctx, x, y, rx, ry, rot);
+    drawWrappedEllipse(rctx, x, y, rx, ry, rot);
+    const hv = Math.round(108 + rand() * 48);
+    hctx.fillStyle = `rgba(${hv},${hv},${hv},0.22)`;
+    drawWrappedEllipse(hctx, x, y, rx * 0.92, ry * 0.92, rot);
   }
-  // Fine grit
-  for (let i = 0; i < 5400; i++) {
+
+  // Soft strata ridges
+  for (let i = 0; i < 28; i++) {
     const x = rand() * size;
     const y = rand() * size;
-    const s = rand() < 0.75 ? 2 : 3;
-    const hv = rand() < 0.5 ? 'rgba(205,205,205,0.34)' : 'rgba(65,65,65,0.34)';
-    hctx.fillStyle = hv;
+    const rad = 18 + rand() * 42;
+    const hv = Math.round(108 + rand() * 52);
+    hctx.fillStyle = `rgba(${hv},${hv},${hv},0.2)`;
+    drawWrappedEllipse(hctx, x, y, rad * 1.5, rad * 0.62, rand() * Math.PI);
+  }
+
+  // Sparse grit, kept low-contrast so overview cameras stay calm
+  for (let i = 0; i < 1800; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const s = rand() < 0.8 ? 2 : 3;
+    ctx.fillStyle = rand() < 0.5 ? 'rgba(255,248,236,0.08)' : 'rgba(120,108,92,0.07)';
+    ctx.fillRect(x, y, s, s);
+    hctx.fillStyle = rand() < 0.5 ? 'rgba(176,176,176,0.16)' : 'rgba(86,86,86,0.16)';
     hctx.fillRect(x, y, s, s);
-    rctx.fillStyle = rand() < 0.5 ? 'rgba(246,246,246,0.28)' : 'rgba(186,186,186,0.28)';
+    rctx.fillStyle = rand() < 0.5 ? 'rgba(240,240,240,0.14)' : 'rgba(196,196,196,0.14)';
     rctx.fillRect(x, y, s, s);
   }
 
-  const normalMap = makeTex(buildNormalMapCanvas(h, 2.8), false, 26, 26, maxAnisotropy);
-  const roughnessMap = makeTex(r, false, 26, 26, maxAnisotropy);
+  const map = makeTex(c, true, 9, 9, maxAnisotropy);
+  const normalMap = makeTex(buildNormalMapCanvas(h, 1.7), false, 9, 9, maxAnisotropy);
+  const roughnessMap = makeTex(r, false, 9, 9, maxAnisotropy);
   return {
+    map,
     normalMap,
     roughnessMap,
     dispose: () => {
+      map.dispose();
       normalMap.dispose();
       roughnessMap.dispose();
     },
@@ -411,32 +466,53 @@ export function createHalfDomeCliffPBR(maxAnisotropy = 4): PBRMapSet {
   h.height = size;
   const hctx = h.getContext('2d')!;
 
-  ctx.fillStyle = '#dcd5cc';
+  ctx.fillStyle = '#e4d9cc';
   ctx.fillRect(0, 0, size, size);
   hctx.fillStyle = 'rgb(128,128,128)';
   hctx.fillRect(0, 0, size, size);
 
-  // Iconic Yosemite vertical dark water-stain streaks & fracture ribs
-  for (let x = 0; x < size; x += 2) {
-    const rib = Math.sin(x * 0.16) * 18 + Math.cos(x * 0.41) * 12 + (rand() - 0.5) * 16;
-    const stain = rand() < 0.16 ? 26 : 0;
-    const col = Math.max(85, Math.min(242, Math.round(212 + rib - stain)));
-    ctx.fillStyle = `rgb(${col}, ${col - 4}, ${col - 9})`;
-    ctx.fillRect(x, 0, 2, size);
-    const hv = Math.max(30, Math.min(230, Math.round(128 + rib * 2.2)));
-    hctx.fillStyle = `rgb(${hv},${hv},${hv})`;
-    hctx.fillRect(x, 0, 2, size);
-  }
-  // Subtle horizontal ledge joints
-  for (let y = 0; y < size; y += 36) {
-    ctx.fillStyle = 'rgba(72, 68, 66, 0.16)';
-    ctx.fillRect(0, y + Math.floor(rand() * 8), size, 2);
-    hctx.fillStyle = 'rgba(58, 58, 58, 0.45)';
-    hctx.fillRect(0, y + Math.floor(rand() * 8), size, 3);
+  // Soft mineral mottling so the monolith reads as granite instead of balloon ribs
+  for (let i = 0; i < 42; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const rx = 16 + rand() * 38;
+    const ry = 10 + rand() * 28;
+    ctx.fillStyle = rand() < 0.5 ? 'rgba(214, 200, 182, 0.2)' : 'rgba(156, 146, 134, 0.12)';
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, rand() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+    const hv = Math.round(112 + rand() * 36);
+    hctx.fillStyle = `rgba(${hv},${hv},${hv},0.2)`;
+    hctx.beginPath();
+    hctx.ellipse(x, y, rx, ry, rand() * Math.PI, 0, Math.PI * 2);
+    hctx.fill();
   }
 
-  const map = makeTex(c, true, 3, 2, maxAnisotropy);
-  const normalMap = makeTex(buildNormalMapCanvas(h, 2.8), false, 3, 2, maxAnisotropy);
+  // Irregular Yosemite water-stain streaks with broken lengths so they never form a barcode
+  for (let i = 0; i < 22; i++) {
+    const x = rand() * size;
+    const w = 2 + rand() * 7;
+    const y0 = rand() * size * 0.28;
+    const hgt = size * (0.28 + rand() * 0.58);
+    const stain = 16 + rand() * 22;
+    ctx.fillStyle = `rgba(112, 104, 96, ${0.08 + rand() * 0.1})`;
+    ctx.fillRect(x, y0, w, hgt);
+    hctx.fillStyle = `rgba(${Math.round(128 - stain)},${Math.round(128 - stain)},${Math.round(128 - stain)},0.22)`;
+    hctx.fillRect(x, y0, w, hgt);
+  }
+  // Broken horizontal exfoliation joints, kept sparse so the dome never reads as stacked rings
+  for (let y = 18; y < size; y += 46) {
+    const jy = y + Math.floor(rand() * 10);
+    const x0 = rand() * size * 0.35;
+    const span = size * (0.35 + rand() * 0.5);
+    ctx.fillStyle = 'rgba(128, 118, 106, 0.1)';
+    ctx.fillRect(x0, jy, span, 2);
+    hctx.fillStyle = 'rgba(96, 96, 96, 0.2)';
+    hctx.fillRect(x0, jy, span, 2);
+  }
+
+  const map = makeTex(c, true, 1.4, 1.1, maxAnisotropy);
+  const normalMap = makeTex(buildNormalMapCanvas(h, 1.9), false, 1.4, 1.1, maxAnisotropy);
   return {
     map,
     normalMap,
@@ -767,7 +843,7 @@ export function createPineBoughCardPBR(maxAnisotropy = 4): PBRMapSet {
       const b = Math.round(36 + tipGlow * 32);
 
       ctx.strokeStyle = `rgb(${r},${g},${b})`;
-      ctx.lineWidth = 3.2 + rand() * 2.2;
+      ctx.lineWidth = 4.4 + rand() * 2.8;
       ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(tx, ty);
@@ -823,9 +899,9 @@ export function createPineBoughCardPBR(maxAnisotropy = 4): PBRMapSet {
         bx,
         by,
         angle + (s % 2 === 0 ? 0.58 : -0.58),
-        (depth === 0 ? 48 : 34) * (1.05 - t * 0.38),
-        1.42,
-        depth === 0 ? 12 : 9,
+        (depth === 0 ? 56 : 40) * (1.05 - t * 0.38),
+        1.52,
+        depth === 0 ? 15 : 11,
         sun - 0.25
       );
 
@@ -834,9 +910,9 @@ export function createPineBoughCardPBR(maxAnisotropy = 4): PBRMapSet {
         bx,
         by,
         angle,
-        (depth === 0 ? 44 : 30) * (1.08 - t * 0.32),
-        1.65,
-        depth === 0 ? 13 : 9,
+        (depth === 0 ? 52 : 36) * (1.08 - t * 0.32),
+        1.78,
+        depth === 0 ? 16 : 12,
         sun + 0.12
       );
 
@@ -862,6 +938,15 @@ export function createPineBoughCardPBR(maxAnisotropy = 4): PBRMapSet {
   const rootX = size * 0.5;
   const rootY = size * 0.96;
   const tipY = size * 0.07;
+
+  // Opaque inner needle bed so cards stay solid at racing-camera distance
+  ctx.fillStyle = 'rgba(34, 60, 36, 0.96)';
+  ctx.beginPath();
+  ctx.moveTo(rootX, rootY);
+  ctx.quadraticCurveTo(rootX - 148, size * 0.58, rootX - 28, tipY + 22);
+  ctx.quadraticCurveTo(rootX, tipY + 4, rootX + 28, tipY + 22);
+  ctx.quadraticCurveTo(rootX + 148, size * 0.58, rootX, rootY);
+  ctx.fill();
 
   // Back-fill main shadowed inner needle bed first
   for (let i = 0; i < 16; i++) {
@@ -975,7 +1060,7 @@ export function createFarPineSilhouetteTexture(maxAnisotropy = 4): THREE.CanvasT
       const l = len * (0.68 + rand() * 0.44);
       const tip = Math.max(0, Math.min(1, sun + (rand() - 0.35) * 0.4));
       ctx.strokeStyle = `rgb(${Math.round(32 + tip * 52)},${Math.round(58 + tip * 74)},${Math.round(34 + tip * 30)})`;
-      ctx.lineWidth = 3.6 + rand() * 2.2;
+      ctx.lineWidth = 4.8 + rand() * 2.6;
       ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(tx, ty);
@@ -989,7 +1074,7 @@ export function createFarPineSilhouetteTexture(maxAnisotropy = 4): THREE.CanvasT
   for (let i = 0; i < tiers; i++) {
     const t = i / (tiers - 1); // 0 = bottom, 1 = top
     const ty = h * (0.78 - t * 0.67);
-    const halfSpan = (1 - Math.pow(t, 0.85)) * 96 + 18;
+    const halfSpan = (1 - Math.pow(t, 0.85)) * 112 + 22;
     const sunBase = 0.14 + t * 0.64;
 
     // Dark center backing for silhouette solidity at distance
