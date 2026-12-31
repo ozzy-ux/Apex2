@@ -26,6 +26,34 @@ export interface TrackBuildResult {
   dispose: () => void;
 }
 
+function createTrackCrystalGeometry(radius: number, height: number): THREE.BufferGeometry {
+  const sides = 6;
+  const positions: number[] = [];
+  const tip = new THREE.Vector3(0, height * 0.58, 0);
+  const base = new THREE.Vector3(0, -height * 0.42, 0);
+  const upper: THREE.Vector3[] = [];
+  const lower: THREE.Vector3[] = [];
+  for (let i = 0; i < sides; i++) {
+    const a = (i / sides) * Math.PI * 2;
+    upper.push(new THREE.Vector3(Math.cos(a) * radius, height * 0.16, Math.sin(a) * radius));
+    lower.push(new THREE.Vector3(Math.cos(a + 0.08) * radius * 0.7, -height * 0.16, Math.sin(a + 0.08) * radius * 0.7));
+  }
+  const push = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) => {
+    positions.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+  };
+  for (let i = 0; i < sides; i++) {
+    const j = (i + 1) % sides;
+    push(tip, upper[j], upper[i]);
+    push(upper[i], upper[j], lower[i]);
+    push(upper[j], lower[j], lower[i]);
+    push(lower[i], lower[j], base);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
+
 function frameToMatrix(frame: TrackFrame, out = new THREE.Matrix4()): THREE.Matrix4 {
   const right = new THREE.Vector3(frame.binormal.x, frame.binormal.y, frame.binormal.z);
   const up = new THREE.Vector3(frame.normal.x, frame.normal.y, frame.normal.z);
@@ -1244,11 +1272,25 @@ export function buildRaceTrack(textures: ProceduralTextureSet): TrackBuildResult
   const jumpLandF = sampleTrackAt(TRACK_GAP_JUMP.gapEndT);
   const launchStripGeom = new THREE.BoxGeometry(jumpTakeoffF.width - 1.2, 0.45, 2.2);
   const beaconPillarGeom = new THREE.BoxGeometry(1.15, 7.6, 1.15);
-  const beaconCapGeom = new THREE.BoxGeometry(1.7, 1.7, 1.7);
+  const beaconCapGeom = createTrackCrystalGeometry(1.15, 2.8);
   geometries.push(launchStripGeom, beaconPillarGeom, beaconCapGeom);
 
-  const launchMat = new THREE.MeshBasicMaterial({ color: 0x38e8ff });
-  const landMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+  const launchMat = new THREE.MeshStandardMaterial({
+    color: 0x7af0ff,
+    emissive: 0x1ec8e0,
+    emissiveIntensity: 0.9,
+    roughness: 0.22,
+    metalness: 0.1,
+    flatShading: true,
+  });
+  const landMat = new THREE.MeshStandardMaterial({
+    color: 0xffd56a,
+    emissive: 0xd89a18,
+    emissiveIntensity: 0.82,
+    roughness: 0.24,
+    metalness: 0.1,
+    flatShading: true,
+  });
   materials.push(launchMat, landMat);
 
   // Glowing takeoff lip bar across the ramp edge
@@ -1508,19 +1550,76 @@ export function buildRaceTrack(textures: ProceduralTextureSet): TrackBuildResult
     group.add(tunnelGroup);
   }
 
+  // --- 7b. Crystal Arch landmarks flanking the high ridge tunnel ---
+  {
+    const crystalRng = createSeededRandom(4419);
+    const archCrystalMat = new THREE.MeshStandardMaterial({
+      color: 0xb8f6ff,
+      emissive: 0x1aa8c4,
+      emissiveIntensity: 0.48,
+      roughness: 0.24,
+      metalness: 0.12,
+      flatShading: true,
+    });
+    materials.push(archCrystalMat);
+    const crystalTs = [0.578, 0.602, 0.626, 0.65, 0.672];
+    for (let i = 0; i < crystalTs.length; i++) {
+      const f = sampleTrackAt(crystalTs[i]);
+      const q = new THREE.Quaternion().setFromRotationMatrix(frameToMatrix(f));
+      for (const side of [-1, 1]) {
+        const lat = side * (f.width * 0.5 + 5.4 + (crystalRng() * 1.2));
+        const shardH = 5.4 + crystalRng() * 3.6;
+        const shard = new THREE.Mesh(createTrackCrystalGeometry(1.05 + crystalRng() * 0.45, shardH), archCrystalMat);
+        geometries.push(shard.geometry);
+        shard.position.set(
+          f.position.x + f.binormal.x * lat + f.normal.x * (shardH * 0.38),
+          f.position.y + f.binormal.y * lat + f.normal.y * (shardH * 0.38),
+          f.position.z + f.binormal.z * lat + f.normal.z * (shardH * 0.38)
+        );
+        shard.quaternion.copy(q);
+        shard.rotateY(crystalRng() * Math.PI);
+        group.add(shard);
+
+        if (i === 0 || i === crystalTs.length - 1) {
+          const capAnchor = new THREE.Group();
+          const ridgeH = 3.4;
+          capAnchor.position.set(
+            f.position.x + f.binormal.x * side * (f.width * 0.5 + 2.4) + f.normal.x * 13.6,
+            f.position.y + f.binormal.y * side * (f.width * 0.5 + 2.4) + f.normal.y * 13.6,
+            f.position.z + f.binormal.z * side * (f.width * 0.5 + 2.4) + f.normal.z * 13.6
+          );
+          capAnchor.quaternion.copy(q);
+          const ridgeCrystal = new THREE.Mesh(createTrackCrystalGeometry(0.72, ridgeH), archCrystalMat);
+          geometries.push(ridgeCrystal.geometry);
+          capAnchor.add(ridgeCrystal);
+          animatedCrystals.push(ridgeCrystal);
+          group.add(capAnchor);
+        }
+      }
+    }
+  }
+
   // --- 8. Low-poly under-deck support pylons ---
-  const pylonGeom = new THREE.CylinderGeometry(1.85, 3.6, 26, 7);
-  geometries.push(pylonGeom);
+  const pylonGeom = new THREE.CylinderGeometry(2.7, 5.4, 28, 8);
+  const pylonCollarGeom = new THREE.CylinderGeometry(4.8, 3.2, 3.6, 8);
+  geometries.push(pylonGeom, pylonCollarGeom);
   const pylonTValues = [0.08, 0.16, 0.24, 0.32, 0.42, 0.5, 0.71, 0.78, 0.85, 0.92];
   for (const t of pylonTValues) {
     const f = sampleTrackAt(t);
     const pylon = new THREE.Mesh(pylonGeom, darkMat);
     pylon.position.set(
-      f.position.x - f.normal.x * (AETHER_DECK_THICKNESS + 13.2),
-      f.position.y - f.normal.y * (AETHER_DECK_THICKNESS + 13.2),
-      f.position.z - f.normal.z * (AETHER_DECK_THICKNESS + 13.2)
+      f.position.x - f.normal.x * (AETHER_DECK_THICKNESS + 14.2),
+      f.position.y - f.normal.y * (AETHER_DECK_THICKNESS + 14.2),
+      f.position.z - f.normal.z * (AETHER_DECK_THICKNESS + 14.2)
     );
     group.add(pylon);
+    const collar = new THREE.Mesh(pylonCollarGeom, darkMat);
+    collar.position.set(
+      f.position.x - f.normal.x * (AETHER_DECK_THICKNESS + 1.6),
+      f.position.y - f.normal.y * (AETHER_DECK_THICKNESS + 1.6),
+      f.position.z - f.normal.z * (AETHER_DECK_THICKNESS + 1.6)
+    );
+    group.add(collar);
   }
 
   // --- 9. Sculpted Floating 3D Double-Chevron Corner Guides (no chunky flat boards!) ---
