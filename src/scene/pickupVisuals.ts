@@ -131,14 +131,6 @@ function drawPowerUpVectorIcon(
       ctx.fill();
       break;
     }
-    case 'repair': {
-      ctx.fillRect(-13, -38, 26, 76);
-      ctx.fillRect(-38, -13, 76, 26);
-      ctx.fillStyle = accentHex;
-      ctx.fillRect(-7, -30, 14, 60);
-      ctx.fillRect(-30, -7, 60, 14);
-      break;
-    }
     case 'shock': {
       ctx.lineWidth = 7.5;
       for (const rad of [20, 34]) {
@@ -935,9 +927,9 @@ export function createBargeWaveMesh(): THREE.Group {
 }
 
 /**
- * Short-lived 3D activation burst meshes when Nitro, Repair, or a Bolt shot is triggered.
+ * Short-lived 3D activation burst meshes when Nitro or a Bolt shot is triggered.
  */
-export function createItemActivationEffect(kind: 'nitro' | 'repair' | 'bolt'): THREE.Group {
+export function createItemActivationEffect(kind: 'nitro' | 'bolt'): THREE.Group {
   const pool = getCombatPool();
   const group = new THREE.Group();
   group.renderOrder = 7;
@@ -969,39 +961,6 @@ export function createItemActivationEffect(kind: 'nitro' | 'repair' | 'bolt'): T
     cone.name = 'fxCone';
     cone.position.set(0, 0.9, -2.4);
     group.add(ring1, ring2, cone);
-  } else if (kind === 'repair') {
-    const ringMat = new THREE.MeshBasicMaterial({
-      color: 0x34d399,
-      transparent: true,
-      opacity: 0.92,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    const crossMat = new THREE.MeshBasicMaterial({
-      color: 0x6ee7b7,
-      transparent: true,
-      opacity: 0.95,
-      depthWrite: false,
-    });
-    const ring = new THREE.Mesh(pool.fxRingGeom, ringMat);
-    ring.name = 'fxHealRing';
-    ring.rotation.x = Math.PI * 0.5;
-    ring.position.y = 0.25;
-    group.add(ring);
-
-    const orbit = new THREE.Group();
-    orbit.name = 'fxHealCrosses';
-    for (let i = 0; i < 3; i++) {
-      const a = (i / 3) * Math.PI * 2;
-      const cross = new THREE.Group();
-      const v = new THREE.Mesh(pool.fxCrossBarGeom, crossMat);
-      const h = new THREE.Mesh(pool.fxCrossBarGeom, crossMat);
-      h.rotation.z = Math.PI * 0.5;
-      cross.add(v, h);
-      cross.position.set(Math.cos(a) * 1.9, 1.15, Math.sin(a) * 1.9);
-      orbit.add(cross);
-    }
-    group.add(orbit);
   } else {
     // Crisp Bolt muzzle flash ring
     const mat = new THREE.MeshBasicMaterial({

@@ -524,7 +524,6 @@ export function createRaceAudio(initialMuted = false): RaceAudioEngine {
       barge: 493.88,
       mine: 392.0,
       shield: 523.25,
-      repair: 554.37,
       shock: 622.25,
     };
     const f = rootByKind[kind];
@@ -560,11 +559,6 @@ export function createRaceAudio(initialMuted = false): RaceAudioEngine {
       case 'shield':
         playTone(440, 659.25, 0.22, 0.1, 'sine', 0);
         playTone(659.25, 987.77, 0.3, 0.085, 'sine', 0.06);
-        break;
-      case 'repair':
-        playTone(523.25, 523.25, 0.16, 0.1, 'sine', 0);
-        playTone(659.25, 659.25, 0.18, 0.1, 'sine', 0.07);
-        playTone(783.99, 1046.5, 0.26, 0.09, 'sine', 0.14);
         break;
       case 'shock':
         playAirBurst(0.42, 1600, 420, 0.18);

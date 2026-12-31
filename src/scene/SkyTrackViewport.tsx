@@ -57,7 +57,6 @@ import {
   ensureInventoryCharges,
   getPlayerPositionOrdinal,
   getSlotCharges,
-  MAX_RACER_HP,
   PICKUP_RESPAWN_SECONDS,
   POWER_UPS,
   PowerUpInventory,
@@ -119,8 +118,6 @@ export interface DriveTelemetry {
   lapDeltaMs: number | null;
   position: number;
   totalRacers: number;
-  hp: number;
-  maxHp: number;
   shieldActive: boolean;
   inventory: PowerUpType[];
   inventoryCharges: number[];
@@ -630,7 +627,6 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
       spinDuration: number;
       spinDir: number;
       rebootSpin: boolean;
-      smokeAccum: number;
       fallInitialized: boolean;
       fallPos: THREE.Vector3;
       fallVel: THREE.Vector3;
@@ -678,7 +674,6 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
           spinDuration: 0.78,
           spinDir: 1,
           rebootSpin: false,
-          smokeAccum: 0,
           fallInitialized: false,
           fallPos: new THREE.Vector3(),
           fallVel: new THREE.Vector3(),
@@ -718,7 +713,7 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
       hitIds: Set<string>;
     }
     interface LiveItemEffect {
-      kind: 'nitro' | 'repair' | 'bolt';
+      kind: 'nitro' | 'bolt';
       ownerId: string;
       mesh: THREE.Group;
       life: number;
@@ -732,7 +727,7 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
     combatGroup.name = 'CombatFX';
     scene.add(combatGroup);
 
-    const spawnItemEffect = (ownerId: string, kind: 'nitro' | 'repair' | 'bolt', duration: number) => {
+    const spawnItemEffect = (ownerId: string, kind: 'nitro' | 'bolt', duration: number) => {
       const mesh = createItemActivationEffect(kind);
       combatGroup.add(mesh);
       liveItemEffects.push({
@@ -764,7 +759,6 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
 
     // Player state
     let driveState = createInitialDriveState(0.015);
-    let playerHp = MAX_RACER_HP;
     let playerShieldTimer = 0;
     let playerStunTimer = 0;
     let playerBlinkTimer = 0;
@@ -780,7 +774,6 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
     let respawnDropTimer = 0;
     let respawnTouchdownDone = false;
     let playerSpinTrailAccum = 0;
-    let playerSmokeAccum = 0;
     let playerGravelAccum = 0;
     let playerBlinkDelay = 0;
     const fallPos = new THREE.Vector3();
@@ -892,7 +885,6 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
           lateral: driveState.lateral,
           lapProgress: driveState.lapProgress,
           speed: driveState.speed,
-          hp: playerHp,
           shieldTimer: playerShieldTimer,
           primaryColor: playerMeta.primaryColor,
           name: playerMeta.name,
@@ -906,7 +898,6 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
           lateral: ent.state.lateral,
           lapProgress: ent.state.lapProgress,
           speed: ent.state.speed,
-          hp: ent.state.hp,
           shieldTimer: ent.state.shieldTimer,
           primaryColor: ent.state.primaryColor,
           name: ent.state.name,
@@ -934,7 +925,7 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
 
     const _burstPos = new THREE.Vector3();
 
-    const applyHitToPlayer = (label: string, dmg: number, knockLat = 0) => {
+    const applyHitToPlayer = (label: string, knockLat = 0) => {
       if (fallTimer > 0 || respawnDropTimer > 0) return;
       if (playerShieldTimer > 0) {
         playerShieldTimer = 0;
@@ -945,16 +936,15 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
         pushToast('SHIELD BLOCK', 1.7);
         return;
       }
-      playerHp = Math.max(0, playerHp - dmg);
       playerStunTimer = 0.92;
       hitstopTimer = 0.085;
       hitShakeTimer = 0.78;
       const dir = knockLat !== 0 ? (knockLat > 0 ? 1 : -1) : Math.random() > 0.5 ? 1 : -1;
       const kick = knockLat !== 0 ? knockLat : dir * (3.1 + Math.random() * 1.6);
       playerSpinDir = dir;
-      hitFovKick = playerHp <= 0 ? 13.5 : 9.5;
-      hitRollKick = (playerHp <= 0 ? 0.28 : 0.2) * dir;
-      camPunchDip = playerHp <= 0 ? 0.95 : 0.65;
+      hitFovKick = 9.5;
+      hitRollKick = 0.2 * dir;
+      camPunchDip = 0.65;
       playerSpinTrailAccum = 0;
       // Smooth velocity-based knockback scaled by vehicle weight/stability (no instant lateral teleport)
       const pHandling = getVehicleHandling(stateRef.current.driverId);
@@ -978,38 +968,20 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
       triggerHaptic([40, 25, 80]);
       audio.playSpinOut();
       const playerPaintHex = getRacerMeta(stateRef.current.driverId, stateRef.current.paintColor).primaryColor;
-      if (playerHp <= 0) {
-        playerSpinDuration = 1.28;
-        playerSpinTimer = 1.28;
-        playerRebootSpin = true;
-        playerStunTimer = 1.35;
-        playerHp = MAX_RACER_HP;
-        playerShieldTimer = 1.45;
-        playerBlinkDelay = 0.58;
-        playerBlinkTimer = 1.25;
-        kartEffects.burstAt(_kartPos, 0xf97316, 48, 20);
-        kartEffects.burstAt(_kartPos, playerPaintHex, 20, 17);
-        kartEffects.burstAt(_kartPos, 0xfef08a, 18, 15);
-        kartEffects.burstSmokeAt(_kartPos, 16, true);
-        pushToast('HULL REBOOTED', 2.2);
-      } else {
-        playerSpinDuration = 0.95;
-        playerSpinTimer = 0.95;
-        playerRebootSpin = false;
-        kartEffects.burstAt(_kartPos, 0xff4d6d, 28, 16);
-        kartEffects.burstAt(_kartPos, playerPaintHex, 16, 14);
-        kartEffects.burstAt(_kartPos, 0xfbbf24, 14, 12);
-        kartEffects.burstSmokeAt(_kartPos, 8, false);
-        pushToast(label, 1.8);
-      }
+      playerSpinDuration = 0.95;
+      playerSpinTimer = 0.95;
+      playerRebootSpin = false;
+      kartEffects.burstAt(_kartPos, 0xff4d6d, 28, 16);
+      kartEffects.burstAt(_kartPos, playerPaintHex, 16, 14);
+      kartEffects.burstAt(_kartPos, 0xfbbf24, 14, 12);
+      pushToast(label, 1.8);
     };
 
     const applyHitToAi = (
       ent: AiEntity,
-      dmg: number,
       pushLat = 0,
       attackerId?: string
-    ): 'hit' | 'shield' | 'reboot' => {
+    ): 'hit' | 'shield' => {
       const ai = ent.state;
       if ((ai.fallTimer ?? 0) > 0 || (ai.respawnDropTimer ?? 0) > 0) return 'hit';
       const af = sampleTrackAt(ai.t);
@@ -1024,7 +996,6 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
         return 'shield';
       }
       const aiHandling = getVehicleHandling(ai.driverId);
-      ai.hp = Math.max(0, ai.hp - dmg);
       ai.stunTimer = 0.78;
       ai.speed *= Math.max(0.45, Math.min(0.78, 0.58 * aiHandling.hitSlowRetention));
       ai.wallHitTimer = 0.36;
@@ -1040,24 +1011,11 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
       ent.bumpRoll = Math.max(-0.32, Math.min(0.32, ent.bumpRoll - hitDir * 0.22 * Math.min(1.25, aiHandling.knockbackTakenScale)));
       ent.bumpSquash = -0.28;
       ent.spinDir = hitDir;
-      if (ai.hp <= 0) {
-        ai.hp = MAX_RACER_HP;
-        ai.stunTimer = 1.25;
-        ent.spinDuration = 1.28;
-        ent.spinTimer = 1.28;
-        ent.rebootSpin = true;
-        kartEffects.burstAt(_burstPos, 0xf97316, 40, 19);
-        kartEffects.burstAt(_burstPos, ai.primaryColor, 18, 16);
-        kartEffects.burstAt(_burstPos, 0xfef08a, 16, 14);
-        kartEffects.burstSmokeAt(_burstPos, 14, true);
-        return 'reboot';
-      }
       ent.spinDuration = 0.95;
       ent.spinTimer = 0.95;
       ent.rebootSpin = false;
       kartEffects.burstAt(_burstPos, 0xff4d6d, 22, 15);
       kartEffects.burstAt(_burstPos, ai.primaryColor, 14, 13);
-      kartEffects.burstSmokeAt(_burstPos, 7, false);
       return 'hit';
     };
 
@@ -1103,20 +1061,6 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
           } else if (ownerEnt) {
             ownerEnt.state.shieldTimer = 5.5;
           }
-          break;
-        case 'repair':
-          if (isPlayer) {
-            playerHp = Math.min(MAX_RACER_HP, playerHp + 2);
-            driveState = {
-              ...driveState,
-              boostTimer: Math.max(driveState.boostTimer, 0.65),
-            };
-            pushToast('REPAIRED +2', 1.6);
-          } else if (ownerEnt) {
-            ownerEnt.state.hp = Math.min(MAX_RACER_HP, ownerEnt.state.hp + 2);
-            ownerEnt.state.boostTimer = Math.max(ownerEnt.state.boostTimer, 0.55);
-          }
-          spawnItemEffect(ownerId, 'repair', 0.85);
           break;
         case 'shunt': {
           // Lock onto nearest rival ahead within 240 m
@@ -1295,7 +1239,6 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
 
     const resetDrive = () => {
       driveState = createInitialDriveState(0.015);
-      playerHp = MAX_RACER_HP;
       playerShieldTimer = 0;
       playerStunTimer = 0;
       playerBlinkTimer = 0;
@@ -1305,7 +1248,6 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
       playerSpinDir = 1;
       playerRebootSpin = false;
       playerSpinTrailAccum = 0;
-      playerSmokeAccum = 0;
       playerGravelAccum = 0;
       fallTimer = 0;
       fallTrailAccum = 0;
@@ -1933,9 +1875,7 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
           );
           const dsToPlayer = wrappedDeltaT(ent.state.t, driveState.t) * totalLen;
           let pickIdx = 0;
-          if (ent.state.hp <= 2 && slots.includes('repair')) {
-            pickIdx = slots.indexOf('repair');
-          } else if (distToPlayer < 12 && slots.includes('barge')) {
+          if (distToPlayer < 12 && slots.includes('barge')) {
             pickIdx = slots.indexOf('barge');
           } else if (dsToPlayer > 4 && dsToPlayer < 46 && Math.abs(driveState.lateral - ent.state.lateral) < 8 && slots.includes('bolt')) {
             pickIdx = slots.indexOf('bolt');
@@ -2451,7 +2391,7 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
                         ? 'MINE HIT'
                         : 'SHOCK HIT';
                 const knockDir = driveState.lateral >= p.lateral ? 1 : -1;
-                applyHitToPlayer(label, p.kind === 'bolt' ? 1 : 2, knockDir * 3.1);
+                applyHitToPlayer(label, knockDir * 3.1);
                 hit = true;
               } else if (
                 !lp.nearMissed &&
@@ -2499,15 +2439,13 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
                   aiVertDiff = Math.abs((ent.state.airHeight ?? 0) - projAirY);
                 }
                 if (dAi <= p.radiusMeters && aiVertDiff <= verticalHitRange) {
-                  const outcome = applyHitToAi(ent, p.kind === 'bolt' ? 1 : 2, 0, p.ownerId);
+                  const outcome = applyHitToAi(ent, 0, p.ownerId);
                   if (p.ownerId === 'player') {
                     audio.playHit(outcome === 'shield');
                     pushToast(
                       outcome === 'shield'
                         ? `${ent.state.name.toUpperCase()} SHIELDED`
-                        : outcome === 'reboot'
-                          ? `${ent.state.name.toUpperCase()} WRECKED!`
-                          : `HIT ${ent.state.name.toUpperCase()}`,
+                        : `HIT ${ent.state.name.toUpperCase()}`,
                       1.4
                     );
                   }
@@ -2626,14 +2564,14 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
             }
           }
 
-          // Push & damage rivals caught by wave front (at most once per target)
+          // Push rivals caught by wave front (at most once per target)
           const waveSurfaceY = getTrackSurfaceOffsetAt(w.t, w.lateral);
           if (w.ownerId !== 'player' && !lw.hitIds.has('player') && fallTimer === 0 && respawnDropTimer <= 0) {
             const dP = trackSpaceDistance(w.t, w.lateral, driveState.t, driveState.lateral, totalLen);
             if (dP >= prevRadius - 1.8 && dP <= curRadius + 1.8 && Math.abs((driveState.airHeight ?? 0) - waveSurfaceY) <= 3.6) {
               lw.hitIds.add('player');
               const knockSign = driveState.lateral >= w.lateral ? 1 : -1;
-              applyHitToPlayer('BARGE HIT', 1, knockSign * 3.8);
+              applyHitToPlayer('BARGE HIT', knockSign * 3.8);
             }
           }
           for (let j = 0; j < aiEntities.length; j++) {
@@ -2650,7 +2588,7 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
             if (dA >= prevRadius - 1.8 && dA <= curRadius + 1.8 && Math.abs((ent.state.airHeight ?? 0) - waveSurfaceY) <= 3.6) {
               lw.hitIds.add(ent.state.id);
               const pushSign = ent.state.lateral >= w.lateral ? 1 : -1;
-              const outcome = applyHitToAi(ent, 1, pushSign * 4.2, w.ownerId);
+              const outcome = applyHitToAi(ent, pushSign * 4.2, w.ownerId);
               if (w.ownerId === 'player') {
                 audio.playHit(outcome === 'shield');
                 pushToast(
@@ -2752,24 +2690,6 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
               const cs = 0.75 + frac * 1.6;
               cone.scale.set(cs, cs, 0.9 + frac * 1.3);
               cone.position.z = -2.3 - frac * 1.2;
-            }
-          } else if (fx.kind === 'repair') {
-            const ring = fx.mesh.getObjectByName('fxHealRing') as THREE.Mesh | undefined;
-            const crosses = fx.mesh.getObjectByName('fxHealCrosses');
-            if (ring) {
-              const rs = 1.1 + frac * 2.1;
-              ring.scale.set(rs, rs, 1);
-              ring.position.y = 0.25 + frac * 2.6;
-              (ring.material as THREE.MeshBasicMaterial).opacity = fade * 0.92;
-            }
-            if (crosses) {
-              crosses.rotation.y = simTime * 4.8;
-              crosses.position.y = frac * 1.65;
-              const sc = Math.max(0.01, Math.sin(frac * Math.PI) * 1.15);
-              for (const child of crosses.children) {
-                child.scale.setScalar(sc);
-                child.rotation.y = -crosses.rotation.y;
-              }
             }
           } else {
             const mr = fx.mesh.getObjectByName('fxMuzzleRing') as THREE.Mesh | undefined;
@@ -2980,9 +2900,6 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
           }
         }
 
-        const aiDamageLevel =
-          ai.hp >= 4 ? 0 : ai.hp === 3 ? 0.34 : ai.hp === 2 ? 0.67 : 1.0;
-
         ent.rig.update({
           wheelSpin: ai.wheelSpin,
           steerAngle: ai.steerAngle,
@@ -2994,7 +2911,6 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
           braking: false,
           wallHit: !aiFalling && ai.wallHitTimer > 0,
           hitIntensity: aiHit ? aiHit.hitIntensity : 0,
-          damageLevel: aiDamageLevel,
           falling: aiFalling,
           fallProgress: aiFallProgress,
           airHeight: aiFalling ? 0 : aiHopY,
@@ -3007,27 +2923,6 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
           time: simTime + i * 0.7,
           dt,
         });
-
-        // Progressive low-poly engine smoke & critical hood sparks on damaged AI rivals
-        if (aiDamageLevel > 0 && !aiFalling && !garagePaused) {
-          const smokeRate = aiDamageLevel >= 0.85 ? 12.5 : aiDamageLevel >= 0.55 ? 7.2 : 3.2;
-          ent.smokeAccum += dt * smokeRate;
-          if (ent.smokeAccum >= 1) {
-            ent.smokeAccum -= Math.floor(ent.smokeAccum);
-            const withSpark = aiDamageLevel >= 0.85 && Math.random() < 0.42;
-            kartEffects.emitDamageSmoke(
-              ent.rig.group.position,
-              _kartFwd,
-              _kartRight,
-              _kartUp,
-              ai.speed,
-              aiDamageLevel,
-              withSpark
-            );
-          }
-        } else {
-          ent.smokeAccum = 0;
-        }
 
         ent.shieldDome.visible = ai.shieldTimer > 0;
         if (ent.shieldDome.visible) {
@@ -3379,9 +3274,6 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
         throttle: rawThrottle,
       });
 
-      const playerDamageLevel =
-        playerHp >= 4 ? 0 : playerHp === 3 ? 0.34 : playerHp === 2 ? 0.67 : 1.0;
-
       kartRig.update({
         wheelSpin: driveState.wheelSpin,
         steerAngle: driveState.steerAngle,
@@ -3393,7 +3285,6 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
         braking: !isFallingNow && driveInput.brake > 0.1 && driveState.speed > 1.5,
         wallHit: !isFallingNow && driveState.wallHitTimer > 0,
         hitIntensity: pHit ? pHit.hitIntensity : 0,
-        damageLevel: playerDamageLevel,
         falling: isFallingNow,
         fallProgress: isFallingNow ? Math.min(1, fallTimer / FALL_DURATION) : 0,
         airHeight: isFallingNow ? 0 : pHopY,
@@ -3406,27 +3297,6 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
         time: simTime,
         dt,
       });
-
-      // Progressive low-poly engine smoke & critical hood sparks on damaged player car
-      if (playerDamageLevel > 0 && !isFallingNow && !garagePaused) {
-        const smokeRate = playerDamageLevel >= 0.85 ? 13.0 : playerDamageLevel >= 0.55 ? 7.5 : 3.4;
-        playerSmokeAccum += dt * smokeRate;
-        if (playerSmokeAccum >= 1) {
-          playerSmokeAccum -= Math.floor(playerSmokeAccum);
-          const withSpark = playerDamageLevel >= 0.85 && Math.random() < 0.48;
-          kartEffects.emitDamageSmoke(
-            _kartPos,
-            _visualFwd,
-            _visualRight,
-            _kartUp,
-            driveState.speed,
-            playerDamageLevel,
-            withSpark
-          );
-        }
-      } else {
-        playerSmokeAccum = 0;
-      }
 
       // Warm sandy gravel dust puffs when riding Granite Pass's outer dirt shoulders
       if (driveState.onGravel && !isFallingNow && !garagePaused && Math.abs(driveState.speed) > 12) {
@@ -3635,7 +3505,7 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
           const invSig = `${playerInventory.slots.map((s, idx) => `${s}:${invCharges[idx] ?? 1}`).join(',')}:${playerInventory.selectedIndex}`;
           const rivalSig = aiEntities.map((e) => Math.round(e.state.t * 250)).join(',');
           const shieldActive = playerShieldTimer > 0;
-          const sig = `${speedKmh}|${driveState.lap}|${raceFinished ? 1 : 0}|${boosting ? 1 : 0}|${drifting ? 1 : 0}|${chargeStep}|${timeStep}|${tStep}|${position}|${playerHp}|${shieldActive ? 1 : 0}|${invSig}|${toastVersion}|${rivalSig}|${countdownStep ?? 'n'}|${screenFlash ?? 'n'}|${flashId}|${shuntLocked ? 1 : 0}`;
+          const sig = `${speedKmh}|${driveState.lap}|${raceFinished ? 1 : 0}|${boosting ? 1 : 0}|${drifting ? 1 : 0}|${chargeStep}|${timeStep}|${tStep}|${position}|${shieldActive ? 1 : 0}|${invSig}|${toastVersion}|${rivalSig}|${countdownStep ?? 'n'}|${screenFlash ?? 'n'}|${flashId}|${shuntLocked ? 1 : 0}`;
           if (sig !== lastTelemetrySig) {
             lastTelemetrySig = sig;
             stateRef.current.onDriveTelemetry({
@@ -3655,8 +3525,6 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
               lapDeltaMs,
               position,
               totalRacers: standingsRows.length,
-              hp: playerHp,
-              maxHp: MAX_RACER_HP,
               shieldActive,
               inventory: [...playerInventory.slots],
               inventoryCharges: [...invCharges],
