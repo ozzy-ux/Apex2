@@ -6,6 +6,7 @@ import { batchStaticMeshes } from './staticMeshBatcher';
 import {
   GLACIER_LAKE_WATER_Y,
   sampleTrackArray,
+  sampleTrackAt,
   TrackFrame,
 } from './trackMath';
 
@@ -81,8 +82,8 @@ const FROZEN_LAKE_FRAG = `
     vec3 snowPatch = vec3(0.84, 0.91, 0.97);
 
     vec3 col = mix(deepIce, clearCyan, n1 * 0.68 + 0.16);
-    col = mix(col, shoreFrost, smoothstep(0.55, 0.98, dist) * 0.65);
-    col = mix(col, snowPatch, snowDrift * 0.72);
+    col = mix(col, shoreFrost, smoothstep(0.55, 0.98, dist) * 0.48);
+    col = mix(col, snowPatch, snowDrift * 0.46);
     col = mix(col, vec3(0.76, 0.92, 1.0), clamp(crack, 0.0, 1.0) * 0.65);
 
     // Crisp sun specular sheen gliding across clear un-drifted ice
@@ -276,6 +277,31 @@ export function buildGlacierWorld(isMobile = false): GlacierWorldResult {
     };
   };
 
+  // Crevasse Drop landmark: a dark ice trench on the inside of the west plunge.
+  const crevasseCenters: Array<{ x: number; z: number }> = [];
+  for (let t = 0.712; t <= 0.780; t += 0.004) {
+    const f = sampleTrackAt(t);
+    crevasseCenters.push({
+      x: f.position.x - f.binormal.x * 64,
+      z: f.position.z - f.binormal.z * 64,
+    });
+  }
+  const distToCrevasse = (x: number, z: number): number => {
+    let best = Infinity;
+    for (let i = 0; i < crevasseCenters.length - 1; i++) {
+      const a = crevasseCenters[i];
+      const b = crevasseCenters[i + 1];
+      const abx = b.x - a.x;
+      const abz = b.z - a.z;
+      const lenSq = abx * abx + abz * abz || 1;
+      const u = Math.max(0, Math.min(1, ((x - a.x) * abx + (z - a.z) * abz) / lenSq));
+      const dx = x - (a.x + abx * u);
+      const dz = z - (a.z + abz * u);
+      best = Math.min(best, Math.hypot(dx, dz));
+    }
+    return best;
+  };
+
   // --- 1. Procedural Frozen Glacial Lake Floor ---
   const lakeGeo = new THREE.CircleGeometry(680, 72);
   lakeGeo.rotateX(-Math.PI * 0.5);
@@ -327,7 +353,7 @@ export function buildGlacierWorld(isMobile = false): GlacierWorldResult {
     return h;
   };
 
-  const sampleGroundY = (x: number, z: number): number => {
+  const sampleRoadClearedY = (x: number, z: number): number => {
     let h = terrainHeightRaw(x, z);
     const info = nearestTrackInfo(x, z);
     // Carve a guaranteed clear corridor below the road deck so terrain NEVER clips the track!
@@ -338,6 +364,25 @@ export function buildGlacierWorld(isMobile = false): GlacierWorldResult {
       const blend = u * u * (3 - 2 * u);
       const carved = Math.min(h, maxAllowed);
       h = carved * (1 - blend) + h * blend;
+    }
+    // The west plunge sits over the lake basin, so raise a snow shelf the crevasse can cut into.
+    const shelfDist = distToCrevasse(x, z);
+    if (shelfDist < 86) {
+      const u = 1 - shelfDist / 86;
+      const blend = u * u * (3 - 2 * u);
+      const shelf = GLACIER_LAKE_WATER_Y + 13;
+      h = h * (1 - blend) + Math.max(h, shelf) * blend;
+    }
+    return h;
+  };
+
+  const sampleGroundY = (x: number, z: number): number => {
+    let h = sampleRoadClearedY(x, z);
+    const info = nearestTrackInfo(x, z);
+    const crevasseDist = distToCrevasse(x, z);
+    if (crevasseDist < 52 && info.horizDist > info.halfW + 22) {
+      const bowl = 1 - crevasseDist / 52;
+      h -= bowl * bowl * 18;
     }
     return h;
   };
@@ -350,10 +395,10 @@ export function buildGlacierWorld(isMobile = false): GlacierWorldResult {
   terrainGeo.computeVertexNormals();
 
   const tNorm = terrainGeo.attributes.normal as THREE.BufferAttribute;
-  const cShoreIce = new THREE.Color(0x9acde8);
-  const cSnowFlat = new THREE.Color(0xeef6fc);
-  const cSnowShade = new THREE.Color(0xcde2f3);
-  const cSlateRock = new THREE.Color(0x5c738d);
+  const cShoreIce = new THREE.Color(0x6eafd4);
+  const cSnowFlat = new THREE.Color(0xdceaf6);
+  const cSnowShade = new THREE.Color(0xa9c6dc);
+  const cSlateRock = new THREE.Color(0x3f5670);
   const tmpC = new THREE.Color();
 
   for (let i = 0; i < tPos.count; i++) {
@@ -386,6 +431,113 @@ export function buildGlacierWorld(isMobile = false): GlacierWorldResult {
   terrainMesh.receiveShadow = true;
   group.add(terrainMesh);
   disposables.push(terrainGeo, terrainMat);
+
+  // Continuous ice gorge so the Crevasse camera reads as a trench, not scattered blocks.
+  const crevasseGroup = new THREE.Group();
+  crevasseGroup.name = 'GlacierCrevasse';
+  const crevasseFloorMat = new THREE.MeshStandardMaterial({
+    color: 0x061624,
+    roughness: 0.34,
+    metalness: 0.12,
+    emissive: 0x08304c,
+    emissiveIntensity: 0.32,
+    side: THREE.DoubleSide,
+    flatShading: true,
+  });
+  const crevasseWallMat = new THREE.MeshStandardMaterial({
+    color: 0x3a8fbe,
+    roughness: 0.28,
+    metalness: 0.08,
+    emissive: 0x0c4d73,
+    emissiveIntensity: 0.18,
+    side: THREE.DoubleSide,
+    flatShading: true,
+  });
+  disposables.push(crevasseFloorMat, crevasseWallMat);
+
+  const floorPos: number[] = [];
+  const floorIdx: number[] = [];
+  const wallPos: number[] = [];
+  const wallIdx: number[] = [];
+  const pushWallQuad = (
+    ax: number, ay: number, az: number,
+    bx: number, by: number, bz: number,
+    cx: number, cy: number, cz: number,
+    dx: number, dy: number, dz: number
+  ) => {
+    const base = wallPos.length / 3;
+    wallPos.push(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz);
+    wallIdx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
+  };
+
+  for (let i = 0; i < crevasseCenters.length; i++) {
+    const c = crevasseCenters[i];
+    const prev = crevasseCenters[Math.max(0, i - 1)];
+    const next = crevasseCenters[Math.min(crevasseCenters.length - 1, i + 1)];
+    const tx = next.x - prev.x;
+    const tz = next.z - prev.z;
+    const len = Math.hypot(tx, tz) || 1;
+    const px = -tz / len;
+    const pz = tx / len;
+    const rimY = sampleRoadClearedY(c.x, c.z);
+    const floorY = rimY - 9.2;
+    const lipY = rimY + 3.4;
+    const inner = 9.5;
+    const outer = 14.2;
+    floorPos.push(
+      c.x + px * inner, floorY, c.z + pz * inner,
+      c.x - px * inner, floorY, c.z - pz * inner
+    );
+    if (i < crevasseCenters.length - 1) {
+      const i0 = i * 2;
+      floorIdx.push(i0, i0 + 1, i0 + 2, i0 + 1, i0 + 3, i0 + 2);
+    }
+
+    if (i === crevasseCenters.length - 1) continue;
+    const n = crevasseCenters[i + 1];
+    const nPrev = crevasseCenters[i];
+    const nNext = crevasseCenters[Math.min(crevasseCenters.length - 1, i + 2)];
+    const ntx = nNext.x - nPrev.x;
+    const ntz = nNext.z - nPrev.z;
+    const nlen = Math.hypot(ntx, ntz) || 1;
+    const npx = -ntz / nlen;
+    const npz = ntx / nlen;
+    const nRimY = sampleRoadClearedY(n.x, n.z);
+    const nFloorY = nRimY - 9.2;
+    const nLipY = nRimY + 3.4;
+
+    for (const side of [-1, 1]) {
+      const ix = c.x + px * side * inner;
+      const iz = c.z + pz * side * inner;
+      const ox = c.x + px * side * outer;
+      const oz = c.z + pz * side * outer;
+      const nix = n.x + npx * side * inner;
+      const niz = n.z + npz * side * inner;
+      const nox = n.x + npx * side * outer;
+      const noz = n.z + npz * side * outer;
+      // Inner cliff face, outer snow face, and top lip.
+      pushWallQuad(ix, floorY, iz, nix, nFloorY, niz, ix, lipY, iz, nix, nLipY, niz);
+      pushWallQuad(ox, rimY - 1.2, oz, nox, nRimY - 1.2, noz, ox, lipY, oz, nox, nLipY, noz);
+      pushWallQuad(ix, lipY, iz, nix, nLipY, niz, ox, lipY, oz, nox, nLipY, noz);
+    }
+  }
+
+  const floorGeo = new THREE.BufferGeometry();
+  floorGeo.setAttribute('position', new THREE.Float32BufferAttribute(floorPos, 3));
+  floorGeo.setIndex(floorIdx);
+  floorGeo.computeVertexNormals();
+  const floorMesh = new THREE.Mesh(floorGeo, crevasseFloorMat);
+  crevasseGroup.add(floorMesh);
+  disposables.push(floorGeo);
+
+  const wallMeshGeo = new THREE.BufferGeometry();
+  wallMeshGeo.setAttribute('position', new THREE.Float32BufferAttribute(wallPos, 3));
+  wallMeshGeo.setIndex(wallIdx);
+  wallMeshGeo.computeVertexNormals();
+  const wallMesh = new THREE.Mesh(wallMeshGeo, crevasseWallMat);
+  crevasseGroup.add(wallMesh);
+  disposables.push(wallMeshGeo);
+  group.add(crevasseGroup);
 
   // --- 3. Architectural Bridge Piers under Elevated Track Sections ---
   const pierMat = new THREE.MeshStandardMaterial({
@@ -479,6 +631,7 @@ export function buildGlacierWorld(isMobile = false): GlacierWorldResult {
     const z = Math.sin(ang) * rad;
     const info = nearestTrackInfo(x, z);
     if (info.horizDist < info.halfW + 46) continue;
+    if (distToCrevasse(x, z) < 48) continue;
     const gy = sampleGroundY(x, z);
     pushSpireCluster(x, z, gy, 54 + rand() * 72, 3 + Math.floor(rand() * 2));
     placedOuter++;
@@ -520,6 +673,7 @@ export function buildGlacierWorld(isMobile = false): GlacierWorldResult {
     const z = Math.sin(ang) * rad;
     const info = nearestTrackInfo(x, z);
     if (info.horizDist < info.halfW + 18) continue;
+    if (distToCrevasse(x, z) < 44) continue;
     const gy = sampleGroundY(x, z);
     if (gy < GLACIER_LAKE_WATER_Y + 3.2 || gy > 72) continue;
     const scale = 0.85 + rand() * 1.15;
@@ -527,7 +681,7 @@ export function buildGlacierWorld(isMobile = false): GlacierWorldResult {
       pos: new THREE.Vector3(x, gy - 0.5, z),
       yaw: rand() * Math.PI * 2,
       scale,
-      tint: new THREE.Color().setHSL(0.51 + (rand() - 0.5) * 0.05, 0.1 + rand() * 0.1, 0.92 + (rand() - 0.5) * 0.14),
+      tint: new THREE.Color().setHSL(0.46 + (rand() - 0.5) * 0.05, 0.28 + rand() * 0.12, 0.58 + (rand() - 0.5) * 0.12),
     });
   }
 
@@ -571,6 +725,7 @@ export function buildGlacierWorld(isMobile = false): GlacierWorldResult {
     const z = Math.sin(ang) * rad;
     const info = nearestTrackInfo(x, z);
     if (info.horizDist < info.halfW + 15) continue;
+    if (distToCrevasse(x, z) < 42) continue;
     const gy = Math.max(GLACIER_LAKE_WATER_Y - 1.2, sampleGroundY(x, z));
     const s = 3.2 + rand() * 7.8;
     boulderData.push({
@@ -599,7 +754,7 @@ export function buildGlacierWorld(isMobile = false): GlacierWorldResult {
   batchStaticMeshes(group, {
     namePrefix: 'GlacierWorldBatch',
     disposables,
-    exclude: [lakeMesh, terrainMesh],
+    exclude: [lakeMesh, terrainMesh, crevasseGroup],
   });
 
   // --- 7. Lightweight Camera-Wrapped Falling Snow Particles ---

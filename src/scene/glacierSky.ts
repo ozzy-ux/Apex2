@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { createSeededRandom } from './seededRandom';
 
-export const GLACIER_FOG_COLOR = '#cde8f8';
-export const GLACIER_FOG_DENSITY = 0.00036;
+export const GLACIER_FOG_COLOR = '#8ebfdc';
+export const GLACIER_FOG_DENSITY = 0.00024;
 
 export interface GlacierSkyRig {
   group: THREE.Group;
@@ -436,7 +436,7 @@ export function createGlacierSky(renderer?: THREE.WebGLRenderer, isMobile = fals
     uSunDir: { value: sunDir },
     uZenithColor: { value: new THREE.Color('#1452a8') },
     uMidSkyColor: { value: new THREE.Color('#4ea6ea') },
-    uHorizonColor: { value: new THREE.Color('#d9f0fc') },
+    uHorizonColor: { value: new THREE.Color('#b7ddf3') },
     uBelowColor: { value: new THREE.Color('#5f82a4') },
     uTime: { value: 0 },
   };
@@ -515,7 +515,7 @@ export function createGlacierSky(renderer?: THREE.WebGLRenderer, isMobile = fals
     }
   }
 
-  const backgroundColor = new THREE.Color('#9cd0f2');
+  const backgroundColor = new THREE.Color('#7eb6d8');
   const fog = new THREE.FogExp2(GLACIER_FOG_COLOR, GLACIER_FOG_DENSITY);
 
   return {

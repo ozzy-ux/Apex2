@@ -6,7 +6,6 @@ import {
   isInTrackGap,
   sampleTrackArray,
   sampleTrackAt,
-  TRACK_DECK_THICKNESS,
   TRACK_GAP_JUMP,
   TrackFrame,
   WORLD_SCALE,
@@ -15,6 +14,9 @@ import {
 import { ProceduralTextureSet } from './textures';
 import { createSeededRandom } from './seededRandom';
 import { batchStaticMeshes } from './staticMeshBatcher';
+
+/** Visual deck depth for the floating Aether Circuit. Physics still rides the road surface. */
+const AETHER_DECK_THICKNESS = 8.8;
 
 export interface TrackBuildResult {
   group: THREE.Group;
@@ -175,7 +177,7 @@ export function buildRaceTrack(textures: ProceduralTextureSet): TrackBuildResult
   group.add(roadMesh);
 
   // --- 2. Thick trapezoidal deck underside and retaining sides (variable width + gap cutout) ---
-  const dropY = TRACK_DECK_THICKNESS;
+  const dropY = AETHER_DECK_THICKNESS;
   const sidePos: number[] = [];
   const sideUV: number[] = [];
   const sideIdx: number[] = [];
@@ -275,7 +277,7 @@ export function buildRaceTrack(textures: ProceduralTextureSet): TrackBuildResult
   geometries.push(deckGeom);
 
   const deckMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
+    color: 0xd8c2a4,
     map: textures.deckSideAlbedo,
     roughness: 0.88,
     metalness: 0.02,
@@ -1507,16 +1509,16 @@ export function buildRaceTrack(textures: ProceduralTextureSet): TrackBuildResult
   }
 
   // --- 8. Low-poly under-deck support pylons ---
-  const pylonGeom = new THREE.CylinderGeometry(1.1, 2.4, 16, 6);
+  const pylonGeom = new THREE.CylinderGeometry(1.85, 3.6, 26, 7);
   geometries.push(pylonGeom);
   const pylonTValues = [0.08, 0.16, 0.24, 0.32, 0.42, 0.5, 0.71, 0.78, 0.85, 0.92];
   for (const t of pylonTValues) {
     const f = sampleTrackAt(t);
     const pylon = new THREE.Mesh(pylonGeom, darkMat);
     pylon.position.set(
-      f.position.x - f.normal.x * (TRACK_DECK_THICKNESS + 8.2),
-      f.position.y - f.normal.y * (TRACK_DECK_THICKNESS + 8.2),
-      f.position.z - f.normal.z * (TRACK_DECK_THICKNESS + 8.2)
+      f.position.x - f.normal.x * (AETHER_DECK_THICKNESS + 13.2),
+      f.position.y - f.normal.y * (AETHER_DECK_THICKNESS + 13.2),
+      f.position.z - f.normal.z * (AETHER_DECK_THICKNESS + 13.2)
     );
     group.add(pylon);
   }

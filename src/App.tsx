@@ -329,7 +329,7 @@ export default function App() {
             {arenaId === 'glacier'
               ? 'Crisp Alpine Ice Pass'
               : arenaId === 'canyon'
-                ? 'Road Preview'
+                ? 'Sci-Fi Canyon Circuit'
                 : arenaId === 'granite'
                   ? 'Golden-Hour Mountain Pass'
                   : arenaId === 'sanctum'

@@ -412,11 +412,11 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
       skyRig.keyLight.position.set(520, 390, -1420);
       skyRig.hemiLight.color.setHex(0xa8c4e0);
       skyRig.hemiLight.groundColor.setHex(0x7a6554);
-      skyRig.hemiLight.intensity = 1.42;
+      skyRig.hemiLight.intensity = 1.28;
       skyRig.rimLight.color.setHex(0xffc988);
-      skyRig.rimLight.intensity = 0.9;
+      skyRig.rimLight.intensity = 0.96;
       skyRig.rimLight.position.set(-480, 260, 620);
-      renderer.toneMappingExposure = 1.08;
+      renderer.toneMappingExposure = 1.04;
     } else if (isSanctum) {
       skyRig.skyMesh.visible = false;
       sanctumSky = createSanctumSky(renderer, isMobile);
@@ -449,16 +449,16 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
         scene.environmentIntensity = 0.68;
       }
       // Crisp sunlit alpine winter key light matching sky dome solar disc
-      skyRig.keyLight.color.setHex(0xf4f9ff);
-      skyRig.keyLight.intensity = 2.75;
+      skyRig.keyLight.color.setHex(0xfff6ea);
+      skyRig.keyLight.intensity = 3.05;
       skyRig.keyLight.position.set(480, 500, -720);
-      skyRig.hemiLight.color.setHex(0xa6d8fa);
-      skyRig.hemiLight.groundColor.setHex(0x637e9c);
-      skyRig.hemiLight.intensity = 1.48;
-      skyRig.rimLight.color.setHex(0x88e4ff);
-      skyRig.rimLight.intensity = 0.88;
+      skyRig.hemiLight.color.setHex(0x8ec8ee);
+      skyRig.hemiLight.groundColor.setHex(0x3f5870);
+      skyRig.hemiLight.intensity = 1.22;
+      skyRig.rimLight.color.setHex(0x6fd4f5);
+      skyRig.rimLight.intensity = 0.78;
       skyRig.rimLight.position.set(-460, 260, 560);
-      renderer.toneMappingExposure = 1.07;
+      renderer.toneMappingExposure = 1.01;
     }
 
     // Tight texel-snapped directional road shadows across all arenas (desktop hardware WebGL only)
@@ -1407,14 +1407,14 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
               overpass: makeCanyonCam(0.422, 34, 15, 0, 0.495),
               // Uphill Switchbacks (tight mountain hairpins!)
               arch: makeCanyonCam(0.185, 34, 18, -14, 0.275),
-              // Summit Plunge (dramatic downhill valley sweep!)
-              waterfall: makeCanyonCam(0.615, 36, 18, -10, 0.695),
+              // Summit Plunge: high three-quarter view down the descent, clear of roadside trees
+              waterfall: makeCanyonCam(0.636, 18, 36, 20, 0.708),
             }
         : isSanctum
           ? {
               overview: { pos: overviewCamPos, target: overviewTarget },
-              // Aqueduct Curves with turquoise water channel
-              overpass: makeCanyonCam(0.18, 28, 12, -10, 0.25),
+              // Aqueduct Curves: pull back so the guardian and water channel read without clipping
+              overpass: makeCanyonCam(0.168, 50, 26, 24, 0.232),
               // Canopy Ridge sweepers
               arch: makeCanyonCam(0.41, 34, 15, -12, 0.48),
               // Lagoon Causeway & waterfall ramp jump
@@ -1427,8 +1427,23 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
               overpass: makeCanyonCam(0.22, 36, 16, -12, 0.29),
               // Translucent Ice-Crystal Tunnel entrance along the North summit bend
               arch: makeCanyonCam(0.505, 32, 11, -6, 0.58),
-              // Crevasse Drop plunge
-              waterfall: makeCanyonCam(0.68, 38, 18, 12, 0.76),
+              // Crevasse Drop: frame the ice trench beside the plunge
+              waterfall: (() => {
+                const camFrame = sampleTrackAt(0.692);
+                const lookFrame = sampleTrackAt(0.744);
+                return {
+                  pos: new THREE.Vector3(
+                    camFrame.position.x - camFrame.tangent.x * 34 - camFrame.binormal.x * 18 + camFrame.normal.x * 26,
+                    camFrame.position.y - camFrame.tangent.y * 34 - camFrame.binormal.y * 18 + camFrame.normal.y * 26,
+                    camFrame.position.z - camFrame.tangent.z * 34 - camFrame.binormal.z * 18 + camFrame.normal.z * 26
+                  ),
+                  target: new THREE.Vector3(
+                    lookFrame.position.x - lookFrame.binormal.x * 58,
+                    -4,
+                    lookFrame.position.z - lookFrame.binormal.z * 58
+                  ),
+                };
+              })(),
             }
           : {
               overview: { pos: overviewCamPos, target: overviewTarget },
