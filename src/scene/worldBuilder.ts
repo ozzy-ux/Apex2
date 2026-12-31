@@ -7,7 +7,6 @@ import {
   sampleTrackArray,
   sampleTrackAt,
   minClearanceFromTrack,
-  getTrackMetadata,
   TrackFrame,
   WORLD_SCALE,
 } from './trackMath';
@@ -43,6 +42,9 @@ interface IslandSpec {
   waterfallWidth?: number;
   treeCount?: number;
   rockCount?: number;
+  shrubCount?: number;
+  crystalCount?: number;
+  crystalSpire?: boolean;
   landmark?: 'grove' | 'bare' | 'boulders';
   tier: 'hero' | 'mid' | 'horizon';
 }
@@ -61,6 +63,11 @@ const BARE = 0x9a7350;
 const CANOPY = [0xf0c14a, 0xe3923a, 0xd4653c, 0xe8b24a, 0xc9843a];
 const BOULDER = new THREE.Color(0xc4c0b6);
 const BOULDER_DARK = new THREE.Color(0x9a968c);
+const SHRUB = new THREE.Color(0x6f9a3e);
+const SHRUB_DARK = new THREE.Color(0x4a732c);
+const CRYSTAL_DEEP = new THREE.Color(0x1b7f98);
+const CRYSTAL = new THREE.Color(0x4fd4e8);
+const CRYSTAL_LIT = new THREE.Color(0xd8fbff);
 const CLOUD = 0xf7fbff;
 const WATER_DEEP = 0x2f7eaa;
 const WATER_BRIGHT = 0x7ec4de;
@@ -168,9 +175,9 @@ const CLOUD_SEA_FRAG = `
     float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth);
     col = mix(col, uFogColor, clamp(fogFactor * 0.9, 0.0, 1.0));
 
-    float alpha = (0.36 + cloud * 0.48) * radialFade * (1.0 - fogFactor * 0.65);
+    float alpha = (0.52 + cloud * 0.4) * radialFade * (1.0 - fogFactor * 0.55);
     if (alpha < 0.01) discard;
-    gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.88));
+    gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.92));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -1509,6 +1516,86 @@ function createHangingSpire(
   return new THREE.Mesh(geo, mat);
 }
 
+/** Faceted sky crystal with a deep teal base and a sunlit cyan tip. */
+function createCrystalShard(radius: number, height: number, rng: () => number): THREE.BufferGeometry {
+  const sides = 6;
+  const twist = range(rng, -0.16, 0.16);
+  const positions: number[] = [];
+  const tip = new THREE.Vector3(range(rng, -radius * 0.08, radius * 0.08), height * 0.58, range(rng, -radius * 0.08, radius * 0.08));
+  const base = new THREE.Vector3(0, -height * 0.42, 0);
+  const upper: THREE.Vector3[] = [];
+  const lower: THREE.Vector3[] = [];
+  for (let i = 0; i < sides; i++) {
+    const a = (i / sides) * Math.PI * 2 + twist;
+    const ru = radius * range(rng, 0.88, 1.08);
+    const rl = radius * range(rng, 0.58, 0.78);
+    upper.push(new THREE.Vector3(Math.cos(a) * ru, height * 0.16, Math.sin(a) * ru));
+    lower.push(new THREE.Vector3(Math.cos(a + 0.08) * rl, -height * 0.16, Math.sin(a + 0.08) * rl));
+  }
+  for (let i = 0; i < sides; i++) {
+    const j = (i + 1) % sides;
+    pushTri(positions, tip, upper[j], upper[i]);
+    pushTri(positions, upper[i], upper[j], lower[i]);
+    pushTri(positions, upper[j], lower[j], lower[i]);
+    pushTri(positions, lower[i], lower[j], base);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.computeVertexNormals();
+  const scratch = new THREE.Color();
+  paintVertexGradient(geo, (_x, y, _z, _nx, ny) => {
+    const t = THREE.MathUtils.clamp((y + height * 0.42) / height, 0, 1);
+    scratch.copy(CRYSTAL_DEEP).lerp(CRYSTAL, t);
+    if (ny > 0.28) scratch.lerp(CRYSTAL_LIT, 0.42);
+    return scratch;
+  });
+  return geo;
+}
+
+function createCrystalCluster(
+  size: number,
+  rng: () => number,
+  crystalMat: THREE.Material,
+  tall = false
+): THREE.Group {
+  const g = new THREE.Group();
+  const shards = tall ? 5 : 3 + Math.floor(rng() * 2);
+  for (let i = 0; i < shards; i++) {
+    const hero = i === 0;
+    const h = size * (hero ? (tall ? 1.55 : 1.05) : range(rng, 0.42, 0.82));
+    const r = size * (hero ? 0.22 : range(rng, 0.1, 0.18));
+    const mesh = new THREE.Mesh(createCrystalShard(r, h, rng), crystalMat);
+    const a = (i / shards) * Math.PI * 2 + range(rng, -0.3, 0.3);
+    const dist = hero ? 0 : size * range(rng, 0.16, 0.34);
+    mesh.position.set(Math.cos(a) * dist, h * 0.38, Math.sin(a) * dist);
+    mesh.rotation.set(range(rng, -0.12, 0.12), rng() * Math.PI, range(rng, -0.1, 0.1));
+    g.add(mesh);
+  }
+  return g;
+}
+
+/** Chunky meadow shrub that reads from overview distance. */
+function createShrub(size: number, rng: () => number, shrubMat: THREE.Material): THREE.Group {
+  const g = new THREE.Group();
+  const lobes = 3;
+  const scratch = new THREE.Color();
+  for (let i = 0; i < lobes; i++) {
+    const geo = new THREE.IcosahedronGeometry(size * range(rng, 0.42, 0.62), 0);
+    cleavePolyhedron(geo, Math.floor(rng() * 9999), 0.22, false);
+    geo.scale(1.15, 0.72, 1.05);
+    geo.computeVertexNormals();
+    paintVertexGradient(geo, (_x, _y, _z, _nx, ny) => {
+      if (ny > 0.2) scratch.copy(SHRUB).lerp(new THREE.Color(0x9cbc58), 0.35);
+      else scratch.copy(SHRUB_DARK).lerp(SHRUB, 0.4 + ny * 0.3);
+      return scratch;
+    });
+    const mesh = new THREE.Mesh(geo, shrubMat);
+    mesh.position.set(range(rng, -size * 0.28, size * 0.28), size * 0.28, range(rng, -size * 0.28, size * 0.28));
+    g.add(mesh);
+  }
+  return g;
+}
+
 /** Smooth billowing cumulus cloud with sunlit cream top & cool sky-blue underside shading. */
 function createCloud(width: number, rng: () => number, cloudMat: THREE.Material, isMobile: boolean): THREE.Mesh {
   const puffs = (isMobile ? 5 : 7) + Math.floor(rng() * 3);
@@ -1569,6 +1656,8 @@ function buildFloatingIsland(
   canopyMats: THREE.Material[],
   boulderMat: THREE.Material,
   grassMat: THREE.Material,
+  shrubMat: THREE.Material,
+  crystalMat: THREE.Material,
   propBuckets: Map<THREE.Material, THREE.BufferGeometry[]>,
   disposables: { geoms: THREE.BufferGeometry[]; mats: THREE.Material[] },
   isMobile: boolean
@@ -1686,13 +1775,55 @@ function buildFloatingIsland(
     propGroup.add(rock);
   }
 
-  const meadowTufts = spec.tier === 'hero' ? (isMobile ? 7 : 12) : spec.tier === 'mid' ? 4 : 0;
+  const meadowTufts = spec.tier === 'hero' ? (isMobile ? 12 : 22) : spec.tier === 'mid' ? (isMobile ? 6 : 10) : isMobile ? 0 : 3;
   for (let i = 0; i < meadowTufts; i++) {
-    const tuft = createGrassTuft(spec.radius * range(rng, 0.08, 0.13), rng, grassMat);
-    const pos = placeOnGrass(islandGroup, spec, rng, 0.1, 0.72);
+    const tuft = createGrassTuft(spec.radius * range(rng, 0.1, 0.16), rng, grassMat);
+    const pos = placeOnGrass(islandGroup, spec, rng, 0.1, 0.78);
     tuft.position.set(pos.x, pos.y - 0.18, pos.z);
     tuft.rotation.y = rng() * Math.PI;
     propGroup.add(tuft);
+  }
+
+  const rimTufts = spec.tier === 'horizon' ? 0 : spec.tier === 'hero' ? (isMobile ? 4 : 8) : 4;
+  for (let i = 0; i < rimTufts; i++) {
+    const tuft = createGrassTuft(spec.radius * range(rng, 0.09, 0.14), rng, grassMat);
+    const pos = placeOnGrass(islandGroup, spec, rng, 0.58, 0.8);
+    tuft.position.set(pos.x, pos.y - 0.16, pos.z);
+    tuft.rotation.y = rng() * Math.PI;
+    propGroup.add(tuft);
+  }
+
+  const shrubCount = spec.shrubCount ?? (spec.tier === 'hero' ? (isMobile ? 5 : 9) : spec.tier === 'mid' ? 4 : 2);
+  for (let i = 0; i < shrubCount; i++) {
+    const shrub = createShrub(spec.radius * range(rng, 0.07, 0.12), rng, shrubMat);
+    const pos = placeOnGrass(islandGroup, spec, rng, 0.22, 0.74);
+    shrub.position.set(pos.x, pos.y - spec.radius * 0.01, pos.z);
+    shrub.rotation.y = rng() * Math.PI * 2;
+    propGroup.add(shrub);
+  }
+
+  const crystalCount = spec.crystalCount ?? (spec.tier === 'hero' ? 2 : spec.tier === 'mid' && spec.seed % 2 === 0 ? 1 : 0);
+  if (crystalCount > 0 || spec.crystalSpire) {
+    const baseAngle = (spec.waterfallAngle ?? rng() * Math.PI * 2) + Math.PI;
+    if (spec.crystalSpire) {
+      const spire = createCrystalCluster(spec.radius * range(rng, 0.28, 0.36), rng, crystalMat, true);
+      const rad = spec.radius * range(rng, 0.18, 0.32);
+      const sx = Math.cos(baseAngle) * rad;
+      const sz = Math.sin(baseAngle) * rad;
+      spire.position.set(sx, islandTopHeight(spec.radius, spec.seed, sx, sz), sz);
+      spire.rotation.y = rng() * Math.PI * 2;
+      propGroup.add(spire);
+    }
+    for (let i = 0; i < crystalCount; i++) {
+      const cluster = createCrystalCluster(spec.radius * range(rng, 0.14, 0.22), rng, crystalMat, false);
+      const a = baseAngle + (i + 1) * 0.85 + range(rng, -0.2, 0.2);
+      const rad = spec.radius * range(rng, 0.28, 0.52);
+      const cx = Math.cos(a) * rad;
+      const cz = Math.sin(a) * rad;
+      cluster.position.set(cx, islandTopHeight(spec.radius, spec.seed, cx, cz), cz);
+      cluster.rotation.y = rng() * Math.PI * 2;
+      propGroup.add(cluster);
+    }
   }
 
   let waterfallLipWorld: THREE.Vector3 | undefined;
@@ -1853,13 +1984,40 @@ export function buildWorldEnvironment(options?: { isMobile?: boolean }): WorldBu
     metalness: 0.02,
     flatShading: false,
   });
+  const shrubMat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.86,
+    metalness: 0.0,
+    flatShading: true,
+  });
+  const crystalMat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    color: 0xb8f6ff,
+    emissive: 0x1aa8c4,
+    emissiveIntensity: 0.42,
+    roughness: 0.24,
+    metalness: 0.12,
+    flatShading: true,
+  });
   const cloudMat = new THREE.MeshLambertMaterial({
     color: CLOUD,
     vertexColors: true,
     flatShading: false,
   });
   const propBuckets = new Map<THREE.Material, THREE.BufferGeometry[]>();
-  disposables.mats.push(islandMat, waterfallMat, mistSpriteMat, trunkMat, bareMat, ...canopyMats, grassMat, boulderMat, cloudMat);
+  disposables.mats.push(
+    islandMat,
+    waterfallMat,
+    mistSpriteMat,
+    trunkMat,
+    bareMat,
+    ...canopyMats,
+    grassMat,
+    boulderMat,
+    shrubMat,
+    crystalMat,
+    cloudMat
+  );
 
   const heroSpecs: IslandSpec[] = [
     {
@@ -1872,9 +2030,12 @@ export function buildWorldEnvironment(options?: { isMobile?: boolean }): WorldBu
       hasWaterfall: true,
       waterfallAngle: Math.atan2(-62, -55),
       waterfallDrop: 78 * S,
-      waterfallWidth: 7.2 * S,
-      treeCount: 8,
+      waterfallWidth: 8.6 * S,
+      treeCount: 10,
       rockCount: 5,
+      shrubCount: 10,
+      crystalCount: 2,
+      crystalSpire: true,
       landmark: 'grove',
       tier: 'hero',
     },
@@ -1888,9 +2049,12 @@ export function buildWorldEnvironment(options?: { isMobile?: boolean }): WorldBu
       hasWaterfall: true,
       waterfallAngle: Math.atan2(-18, 188),
       waterfallDrop: 74 * S,
-      waterfallWidth: 6.6 * S,
-      treeCount: 7,
+      waterfallWidth: 8.0 * S,
+      treeCount: 9,
       rockCount: 4,
+      shrubCount: 8,
+      crystalCount: 2,
+      crystalSpire: true,
       landmark: 'bare',
       tier: 'hero',
     },
@@ -1904,9 +2068,11 @@ export function buildWorldEnvironment(options?: { isMobile?: boolean }): WorldBu
       hasWaterfall: true,
       waterfallAngle: Math.atan2(196, 165),
       waterfallDrop: 70 * S,
-      waterfallWidth: 6.2 * S,
-      treeCount: 6,
+      waterfallWidth: 7.6 * S,
+      treeCount: 8,
       rockCount: 6,
+      shrubCount: 8,
+      crystalCount: 2,
       landmark: 'boulders',
       tier: 'hero',
     },
@@ -1920,9 +2086,12 @@ export function buildWorldEnvironment(options?: { isMobile?: boolean }): WorldBu
       hasWaterfall: true,
       waterfallAngle: Math.atan2(-305, -115),
       waterfallDrop: 84 * S,
-      waterfallWidth: 7.4 * S,
-      treeCount: 9,
+      waterfallWidth: 8.8 * S,
+      treeCount: 11,
       rockCount: 5,
+      shrubCount: 10,
+      crystalCount: 2,
+      crystalSpire: true,
       landmark: 'grove',
       tier: 'hero',
     },
@@ -1936,9 +2105,11 @@ export function buildWorldEnvironment(options?: { isMobile?: boolean }): WorldBu
       hasWaterfall: true,
       waterfallAngle: Math.atan2(68, -332),
       waterfallDrop: 72 * S,
-      waterfallWidth: 6.4 * S,
-      treeCount: 7,
+      waterfallWidth: 7.8 * S,
+      treeCount: 9,
       rockCount: 4,
+      shrubCount: 8,
+      crystalCount: 2,
       landmark: 'bare',
       tier: 'hero',
     },
@@ -1952,9 +2123,12 @@ export function buildWorldEnvironment(options?: { isMobile?: boolean }): WorldBu
       hasWaterfall: true,
       waterfallAngle: Math.atan2(158, 92),
       waterfallDrop: 58 * S,
-      waterfallWidth: 6.0 * S,
-      treeCount: 6,
+      waterfallWidth: 7.4 * S,
+      treeCount: 8,
       rockCount: 4,
+      shrubCount: 7,
+      crystalCount: 2,
+      crystalSpire: true,
       landmark: 'boulders',
       tier: 'hero',
     },
@@ -1972,6 +2146,8 @@ export function buildWorldEnvironment(options?: { isMobile?: boolean }): WorldBu
         canopyMats,
         boulderMat,
         grassMat,
+        shrubMat,
+        crystalMat,
         propBuckets,
         disposables,
         isMobile
@@ -2011,8 +2187,10 @@ export function buildWorldEnvironment(options?: { isMobile?: boolean }): WorldBu
           waterfallAngle: wfAngle,
           waterfallDrop: range(rng, 42, 68) * S,
           waterfallWidth: range(rng, 4.4, 5.8) * S,
-          treeCount: Math.round(range(rng, 3, 6)),
+          treeCount: Math.round(range(rng, 4, 7)),
           rockCount: 3,
+          shrubCount: 4,
+          crystalCount: midPlaced % 2 === 0 ? 1 : 0,
           landmark: midPlaced % 3 === 0 ? 'bare' : undefined,
           tier: 'mid',
         },
@@ -2024,6 +2202,8 @@ export function buildWorldEnvironment(options?: { isMobile?: boolean }): WorldBu
         canopyMats,
         boulderMat,
         grassMat,
+        shrubMat,
+        crystalMat,
         propBuckets,
         disposables,
         isMobile
@@ -2049,8 +2229,10 @@ export function buildWorldEnvironment(options?: { isMobile?: boolean }): WorldBu
           waterfallAngle: angle + Math.PI,
           waterfallDrop: range(rng, 64, 96) * S,
           waterfallWidth: 5.8 * S,
-          treeCount: 4,
+          treeCount: 5,
           rockCount: 3,
+          shrubCount: 2,
+          crystalCount: i % 3 === 0 ? 1 : 0,
           tier: 'horizon',
         },
         islandMat,
@@ -2061,6 +2243,8 @@ export function buildWorldEnvironment(options?: { isMobile?: boolean }): WorldBu
         canopyMats,
         boulderMat,
         grassMat,
+        shrubMat,
+        crystalMat,
         propBuckets,
         disposables,
         isMobile
@@ -2068,10 +2252,35 @@ export function buildWorldEnvironment(options?: { isMobile?: boolean }): WorldBu
     );
   }
 
+  // Floating sky crystals tucked between islands, kept clear of the racing line
+  const skyCrystalGroup = new THREE.Group();
+  const skyCrystalCount = isMobile ? 6 : 12;
+  for (let i = 0; i < skyCrystalCount; i++) {
+    const anchor = heroSpecs[i % heroSpecs.length];
+    const a = rng() * Math.PI * 2;
+    const dist = anchor.radius * range(rng, 1.15, 1.85);
+    const cx = anchor.x + Math.cos(a) * dist;
+    const cz = anchor.z + Math.sin(a) * dist;
+    const cy = anchor.y - anchor.depth * range(rng, 0.18, 0.72);
+    if (minClearanceFromTrack(cx, cy, cz, trackSamples) < 58) continue;
+    if (Math.hypot(cx - 148 * S, cy - 52 * S, cz - 54 * S) < 70) continue;
+    const archCam = sampleTrackAt(0.548);
+    const archCamX = archCam.position.x - archCam.tangent.x * 22 + archCam.normal.x * 9 + archCam.binormal.x * 5;
+    const archCamY = archCam.position.y - archCam.tangent.y * 22 + archCam.normal.y * 9 + archCam.binormal.y * 5;
+    const archCamZ = archCam.position.z - archCam.tangent.z * 22 + archCam.normal.z * 9 + archCam.binormal.z * 5;
+    if (Math.hypot(cx - archCamX, cy - archCamY, cz - archCamZ) < 70) continue;
+    const cluster = createCrystalCluster(range(rng, 5.5, 9.5) * S, rng, crystalMat, i % 3 === 0);
+    cluster.position.set(cx, cy, cz);
+    cluster.rotation.set(range(rng, -0.35, 0.35), rng() * Math.PI * 2, range(rng, -0.28, 0.28));
+    skyCrystalGroup.add(cluster);
+  }
+  collectBakedGeoms(skyCrystalGroup, propBuckets);
+
   // Emit one merged draw call per shared prop material (bark, ginkgo/oak canopies, grass tufts, boulders)
   for (const [mat, parts] of propBuckets.entries()) {
     const isCanopy = canopyMats.includes(mat as THREE.MeshStandardMaterial);
-    const needsColor = mat === boulderMat || mat === islandMat || mat === grassMat || isCanopy;
+    const needsColor =
+      mat === boulderMat || mat === islandMat || mat === grassMat || mat === shrubMat || mat === crystalMat || isCanopy;
     const needsUv = mat === boulderMat || mat === islandMat || mat === trunkMat || mat === bareMat || mat === grassMat || isCanopy;
     const merged = mergeNormalized(parts, needsColor, needsUv);
     if (!merged) continue;
@@ -2082,32 +2291,69 @@ export function buildWorldEnvironment(options?: { isMobile?: boolean }): WorldBu
   }
 
   const cloudEntries: Array<{ obj: THREE.Object3D; baseX: number; speed: number }> = [];
-  const cloudCount = isMobile ? 16 : 24;
-  const trackBounds = getTrackMetadata().bounds;
+  const cloudCount = isMobile ? 20 : 36;
+  const archCamFrame = sampleTrackAt(0.548);
+  const scenicKeepOut = [
+    new THREE.Vector3(
+      archCamFrame.position.x - archCamFrame.tangent.x * 22 + archCamFrame.normal.x * 9 + archCamFrame.binormal.x * 5,
+      archCamFrame.position.y - archCamFrame.tangent.y * 22 + archCamFrame.normal.y * 9 + archCamFrame.binormal.y * 5,
+      archCamFrame.position.z - archCamFrame.tangent.z * 22 + archCamFrame.normal.z * 9 + archCamFrame.binormal.z * 5
+    ),
+    new THREE.Vector3(148 * S, 52 * S, 54 * S),
+    new THREE.Vector3(245 * S, 228 * S, 388 * S),
+  ];
+  {
+    const wfIsland = heroSpecs[1];
+    const wfAngle = wfIsland.waterfallAngle ?? 0;
+    const wfDirX = Math.cos(wfAngle);
+    const wfDirZ = Math.sin(wfAngle);
+    const wfLipR = islandLipRadius(wfIsland.radius, wfIsland.seed, wfAngle);
+    scenicKeepOut.push(
+      new THREE.Vector3(
+        wfIsland.x + wfDirX * wfLipR + wfDirX * 92 * S - wfDirZ * 38 * S,
+        wfIsland.y + 22 * S,
+        wfIsland.z + wfDirZ * wfLipR + wfDirZ * 92 * S + wfDirX * 38 * S
+      )
+    );
+  }
   for (let i = 0; i < cloudCount; i++) {
-    const band = i % 3;
-    const angle = rng() * Math.PI * 2;
-    const dist = band === 0 ? range(rng, 80 * S, 640 * S) : band === 1 ? range(rng, 220 * S, 780 * S) : range(rng, 120 * S, 560 * S);
-    const cloud = createCloud(range(rng, band === 2 ? 42 : 26, band === 2 ? 70 : 48) * S, rng, cloudMat, isMobile);
-    let cx = Math.cos(angle) * dist;
-    let cz = Math.sin(angle) * dist - 20 * S;
-    const cy = band === 0 ? range(rng, -150 * S, -96 * S) : band === 1 ? range(rng, 96 * S, 176 * S) : range(rng, -188 * S, -158 * S);
-    const dx = cx - trackBounds.center.x;
-    const dz = cz - trackBounds.center.z;
-    const radial = Math.hypot(dx, dz);
-    if (radial < 480 * S) {
-      const len = radial || 1;
-      cx = trackBounds.center.x + (dx / len) * 520 * S;
-      cz = trackBounds.center.z + (dz / len) * 520 * S;
+    const band = i % 4;
+    let placed = false;
+    for (let attempt = 0; attempt < 16 && !placed; attempt++) {
+      const angle = rng() * Math.PI * 2;
+      const dist =
+        band === 0
+          ? range(rng, 120 * S, 460 * S)
+          : band === 1
+            ? range(rng, 180 * S, 580 * S)
+            : band === 2
+              ? range(rng, 460 * S, 860 * S)
+              : range(rng, 210 * S, 520 * S);
+      const width =
+        band === 2 ? range(rng, 48, 82) * S : band === 0 ? range(rng, 34, 60) * S : range(rng, 28, 52) * S;
+      const cx = Math.cos(angle) * dist;
+      const cz = Math.sin(angle) * dist - 20 * S;
+      const cy =
+        band === 0
+          ? range(rng, -168 * S, -112 * S)
+          : band === 1
+            ? range(rng, 124 * S, 196 * S)
+            : band === 2
+              ? range(rng, -150 * S, 150 * S)
+              : range(rng, -48 * S, 64 * S);
+      if (minClearanceFromTrack(cx, cy, cz, trackSamples) < width * 1.15 + 64) continue;
+      if (scenicKeepOut.some((cam) => Math.hypot(cx - cam.x, cy - cam.y, cz - cam.z) < width * 0.9 + 88)) continue;
+      const cloud = createCloud(width, rng, cloudMat, isMobile);
+      cloud.position.set(cx, cy, cz);
+      cloud.rotation.y = rng() * Math.PI * 2;
+      group.add(cloud);
+      cloudEntries.push({ obj: cloud, baseX: cx, speed: range(rng, 0.8, 2.2) });
+      placed = true;
     }
-    cloud.position.set(cx, cy, cz);
-    cloud.rotation.y = rng() * Math.PI * 2;
-    group.add(cloud);
-    cloudEntries.push({ obj: cloud, baseX: cx, speed: range(rng, 0.8, 2.2) });
   }
 
   // Seamless animated billowing fBM cloud sea plane (replaces sharp-edged faceted circle)
-  const seaRadius = 1120 * S;
+  const seaRadius = 1180 * S;
   const seaGeo = new THREE.PlaneGeometry(seaRadius * 2, seaRadius * 2, 1, 1);
   seaGeo.rotateX(-Math.PI / 2);
   disposables.geoms.push(seaGeo);
@@ -2115,7 +2361,7 @@ export function buildWorldEnvironment(options?: { isMobile?: boolean }): WorldBu
     uniforms: {
       uTime: { value: 0 },
       uLitColor: { value: new THREE.Color(0xf8fcff) },
-      uShadowColor: { value: new THREE.Color(0x9bc4df) },
+      uShadowColor: { value: new THREE.Color(0x8eb8d4) },
       uFogColor: { value: new THREE.Color(DAYLIGHT.fogColor) },
       uFogDensity: { value: DAYLIGHT.fogDensity },
       uMaxRadius: { value: seaRadius },
@@ -2127,7 +2373,7 @@ export function buildWorldEnvironment(options?: { isMobile?: boolean }): WorldBu
   });
   disposables.mats.push(seaMat);
   const seaMesh = new THREE.Mesh(seaGeo, seaMat);
-  seaMesh.position.set(0, -182 * S, -20 * S);
+  seaMesh.position.set(0, -158 * S, -20 * S);
   seaMesh.name = 'CloudSeaFloor';
   group.add(seaMesh);
 
@@ -2260,7 +2506,6 @@ export function buildWorldEnvironment(options?: { isMobile?: boolean }): WorldBu
     }
   };
 
-  const archCamFrame = sampleTrackAt(0.548);
   const archLook = sampleTrackAt(0.612);
   const wfIsland = heroSpecs[1];
   const wfAngle = wfIsland.waterfallAngle ?? 0;
