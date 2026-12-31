@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { createSeededRandom } from './seededRandom';
 
 export const SANCTUM_FOG_COLOR = '#b9def7';
-export const SANCTUM_FOG_DENSITY = 0.00038;
+export const SANCTUM_FOG_DENSITY = 0.00029;
 
 export interface SanctumSkyRig {
   group: THREE.Group;

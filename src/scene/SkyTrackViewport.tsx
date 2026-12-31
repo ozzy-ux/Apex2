@@ -433,11 +433,11 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
       skyRig.keyLight.position.set(420, 560, -710);
       skyRig.hemiLight.color.setHex(0x9ecfff);
       skyRig.hemiLight.groundColor.setHex(0x635f8a);
-      skyRig.hemiLight.intensity = 1.44;
+      skyRig.hemiLight.intensity = 1.32;
       skyRig.rimLight.color.setHex(0xffcfa0);
-      skyRig.rimLight.intensity = 0.84;
+      skyRig.rimLight.intensity = 0.76;
       skyRig.rimLight.position.set(-460, 280, 540);
-      renderer.toneMappingExposure = 1.08;
+      renderer.toneMappingExposure = 1.02;
     } else if (isGlacier) {
       skyRig.skyMesh.visible = false;
       glacierSky = createGlacierSky(renderer, isMobile);

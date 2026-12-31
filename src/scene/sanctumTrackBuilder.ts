@@ -82,16 +82,15 @@ const CANAL_WATER_FRAG = `
   varying float vFogDepth;
 
   void main() {
-    float ripple1 = sin(vUv.y * 18.0 - uTime * 3.6 + sin(vUv.x * 8.0) * 1.2) * 0.5 + 0.5;
-    float ripple2 = sin(vUv.y * 31.0 - uTime * 4.8 + vUv.x * 10.0) * 0.5 + 0.5;
-    float streak = smoothstep(0.72, 0.95, ripple1 * 0.6 + ripple2 * 0.4);
+    float ripple1 = sin(vUv.y * 7.2 - uTime * 2.1 + sin(vUv.x * 4.2) * 0.7) * 0.5 + 0.5;
+    float ripple2 = sin(vUv.y * 13.0 - uTime * 2.8 + vUv.x * 5.0) * 0.5 + 0.5;
+    float streak = smoothstep(0.62, 0.92, ripple1 * 0.58 + ripple2 * 0.42);
     float edgeFoam = smoothstep(0.18, 0.0, abs(vUv.x - 0.5) - 0.34);
 
-    // Linear-space turquoise matching the caldera lagoon
-    vec3 deep = vec3(0.02, 0.32, 0.62);
-    vec3 shallow = vec3(0.08, 0.66, 0.84);
-    vec3 col = mix(deep, shallow, ripple1 * 0.5 + 0.25);
-    col = mix(col, vec3(0.95, 1.02, 1.08), max(streak * 0.45, edgeFoam * 0.42));
+    vec3 deep = vec3(0.02, 0.22, 0.44);
+    vec3 shallow = vec3(0.06, 0.52, 0.66);
+    vec3 col = mix(deep, shallow, ripple1 * 0.48 + 0.22);
+    col = mix(col, vec3(0.80, 0.91, 0.94), max(streak * 0.18, edgeFoam * 0.38));
 
     float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth);
     col = mix(col, uFogColor, clamp(fogFactor, 0.0, 1.0));
