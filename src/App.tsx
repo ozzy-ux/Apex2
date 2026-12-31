@@ -83,8 +83,6 @@ const INITIAL_TELEMETRY: DriveTelemetry = {
   lapDeltaMs: null,
   position: 8,
   totalRacers: 8,
-  hp: 5,
-  maxHp: 5,
   shieldActive: false,
   inventory: [],
   inventoryCharges: [],

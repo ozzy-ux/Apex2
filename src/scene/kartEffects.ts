@@ -30,16 +30,6 @@ export interface KartEffectsRig {
     speed?: number,
     hot?: boolean
   ) => void;
-  burstSmokeAt: (pos: THREE.Vector3, count?: number, isWreck?: boolean) => void;
-  emitDamageSmoke: (
-    pos: THREE.Vector3,
-    fwd: THREE.Vector3,
-    right: THREE.Vector3,
-    up: THREE.Vector3,
-    carSpeed: number,
-    damageLevel: number,
-    withSpark: boolean
-  ) => void;
   emitGravelDust: (
     pos: THREE.Vector3,
     fwd: THREE.Vector3,
@@ -310,7 +300,7 @@ export function createKartEffects(): KartEffectsRig {
   const debrisGravity = new Float32Array(DEBRIS_COUNT);
   let debrisCursor = 0;
 
-  // --- 6. Low-Poly Engine Damage Smoke Puffs (flat-shaded faceted clouds) ---
+  // --- 6. Low-poly shoulder dust puffs (flat-shaded faceted clouds) ---
   const SMOKE_COUNT = 128;
   const smokeGeom = new THREE.DodecahedronGeometry(0.32, 0);
   const smokeMat = new THREE.MeshLambertMaterial({
@@ -359,9 +349,7 @@ export function createKartEffects(): KartEffectsRig {
   const _colWhite = new THREE.Color(0xf8fafc);
   const _colCoral = new THREE.Color(0xff6b4a);
   const _colSkid = new THREE.Color(0x1f140d);
-  const _colSmokeLight = new THREE.Color(0xe2e8f0);
   const _colSmokeMid = new THREE.Color(0x64748b);
-  const _colSmokeDark = new THREE.Color(0x1f2937);
   const _colEmber = new THREE.Color(0xff6b1a);
   const _colGravelDust = new THREE.Color(0xc9ab82);
   const _tmpColor = new THREE.Color();
@@ -533,76 +521,6 @@ export function createKartEffects(): KartEffectsRig {
     smokeSpin[idx * 3] = (rand() - 0.5) * 3.2;
     smokeSpin[idx * 3 + 1] = (rand() - 0.5) * 3.2;
     smokeSpin[idx * 3 + 2] = (rand() - 0.5) * 3.2;
-  };
-
-  const burstSmokeAt = (pos: THREE.Vector3, count = 10, isWreck = false) => {
-    for (let k = 0; k < count; k++) {
-      _pos.copy(pos);
-      _pos.x += (rand() - 0.5) * 1.4;
-      _pos.y += 0.55 + rand() * 0.85;
-      _pos.z += (rand() - 0.5) * 1.4;
-      const angle = rand() * Math.PI * 2;
-      const spd = isWreck ? 3.5 + rand() * 9.5 : 2.0 + rand() * 5.8;
-      _dir.set(Math.cos(angle) * spd, (isWreck ? 5.5 : 3.2) + rand() * (isWreck ? 6.5 : 3.5), Math.sin(angle) * spd);
-      const col = isWreck && rand() > 0.68 ? _colEmber : rand() > 0.45 ? _colSmokeDark : _colSmokeMid;
-      spawnSmoke(
-        _pos,
-        _dir,
-        col,
-        (isWreck ? 0.85 : 0.6) + rand() * 0.45,
-        isWreck ? 0.95 + rand() * 0.45 : 0.68 + rand() * 0.3,
-        isWreck ? 2.45 + rand() * 0.75 : 1.75 + rand() * 0.45
-      );
-    }
-  };
-
-  const emitDamageSmoke = (
-    pos: THREE.Vector3,
-    fwd: THREE.Vector3,
-    right: THREE.Vector3,
-    up: THREE.Vector3,
-    carSpeed: number,
-    damageLevel: number,
-    withSpark: boolean
-  ) => {
-    if (damageLevel <= 0.1) return;
-    // Anchor at front hood seam so smoke streams naturally back across the car
-    _pos
-      .copy(pos)
-      .addScaledVector(fwd, 1.35 + (rand() - 0.5) * 0.35)
-      .addScaledVector(right, (rand() - 0.5) * 0.65)
-      .addScaledVector(up, 1.12 + rand() * 0.18);
-
-    const trailSpeed = Math.min(20, Math.abs(carSpeed) * 0.28);
-    _dir
-      .set(0, 0, 0)
-      .addScaledVector(fwd, -trailSpeed - (rand() - 0.3) * 2.4)
-      .addScaledVector(right, (rand() - 0.5) * 2.2)
-      .addScaledVector(up, 3.0 + damageLevel * 2.4 + rand() * 1.6);
-
-    if (damageLevel >= 0.85) {
-      // Critical (1 HP): thick dark charcoal smoke + occasional ember puff
-      const col = rand() > 0.86 ? _colEmber : rand() > 0.28 ? _colSmokeDark : _colSmokeMid;
-      spawnSmoke(_pos, _dir, col, 0.62 + rand() * 0.34, 0.66 + rand() * 0.22, 1.75 + rand() * 0.55);
-    } else if (damageLevel >= 0.55) {
-      // Heavy (2 HP): dense mid-grey smoke
-      const col = rand() > 0.38 ? _colSmokeMid : _colSmokeDark;
-      spawnSmoke(_pos, _dir, col, 0.56 + rand() * 0.28, 0.52 + rand() * 0.18, 1.38 + rand() * 0.4);
-    } else {
-      // Worn (3 HP): light thin white-grey wisps
-      spawnSmoke(_pos, _dir, _colSmokeLight, 0.48 + rand() * 0.24, 0.36 + rand() * 0.14, 0.96 + rand() * 0.28);
-    }
-
-    if (withSpark && damageLevel >= 0.85) {
-      for (let k = 0; k < 2; k++) {
-        _dir
-          .set(0, 0, 0)
-          .addScaledVector(right, (rand() - 0.5) * 6.5)
-          .addScaledVector(up, 4.2 + rand() * 4.5)
-          .addScaledVector(fwd, -trailSpeed * 0.8 - 2.0 + (rand() - 0.5) * 3.0);
-        spawnSpark(_pos, _dir, rand() > 0.45 ? _colEmber : _colGold, 0.22 + rand() * 0.16, 1.15);
-      }
-    }
   };
 
   const emitGravelDust = (
@@ -1152,7 +1070,7 @@ export function createKartEffects(): KartEffectsRig {
     if (debrisDirty) debrisMesh.instanceMatrix.needsUpdate = true;
     if (debrisColorDirty && debrisMesh.instanceColor) debrisMesh.instanceColor.needsUpdate = true;
 
-    // Advance low-poly damage smoke puffs (billow upward, expand, then softly shrink out)
+    // Advance low-poly shoulder dust puffs (billow upward, expand, then softly shrink out)
     let smokeDirty = false;
     let smokeColorDirty = false;
     for (let i = 0; i < SMOKE_COUNT; i++) {
@@ -1195,8 +1113,6 @@ export function createKartEffects(): KartEffectsRig {
     update,
     burstAt,
     sparkStreamAt,
-    burstSmokeAt,
-    emitDamageSmoke,
     emitGravelDust,
     celebrateAt,
     reset,

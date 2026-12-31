@@ -18,8 +18,8 @@ import { getTrackMetadata, TRACK_WIDTH } from './trackMath';
 
 const TOTAL_LEN = getTrackMetadata().totalLengthMeters;
 
-test('all 8 Blur-style power-ups exist and spawn cleanly across the 3.5 km circuit', () => {
-  assert.equal(POWER_UP_ORDER.length, 8);
+test('all 7 Blur-style power-ups exist and spawn cleanly across the 3.5 km circuit', () => {
+  assert.equal(POWER_UP_ORDER.length, 7);
   const pickups = createInitialPickups();
   assert.ok(pickups.length >= 36, `expected rich pickup coverage, got ${pickups.length}`);
   const seen = new Set(pickups.map((p) => p.type));
@@ -107,7 +107,6 @@ test('AI racers never duplicate player driver, stay inside road bounds, and rank
       lateral: a.lateral,
       lapProgress: a.lapProgress,
       speed: a.speed,
-      hp: a.hp,
       shieldTimer: a.shieldTimer,
       primaryColor: a.primaryColor,
       name: a.name,
@@ -145,7 +144,6 @@ test('AI personalities assign deterministically and support drafting, blocking, 
       lateral: 2.0,
       lapProgress: 0.2,
       speed: 60,
-      hp: 5,
       shieldTimer: 0,
       primaryColor: 0x43c65e,
       name: 'Frog',
@@ -169,7 +167,6 @@ test('AI personalities assign deterministically and support drafting, blocking, 
       lateral: 5.5,
       lapProgress: 0.29,
       speed: 62,
-      hp: 5,
       shieldTimer: 0,
       primaryColor: 0x43c65e,
       name: 'Frog',
@@ -194,7 +191,6 @@ test('AI personalities assign deterministically and support drafting, blocking, 
       lateral: 0.5,
       lapProgress: 0.35,
       speed: 45,
-      hp: 5,
       shieldTimer: 0,
       primaryColor: 0x43c65e,
       name: 'Frog',
@@ -217,7 +213,6 @@ test('AI personalities assign deterministically and support drafting, blocking, 
       lateral: 3.0,
       lapProgress: 0.36,
       speed: 60,
-      hp: 5,
       shieldTimer: 0,
       primaryColor: 0x43c65e,
       name: 'Frog',

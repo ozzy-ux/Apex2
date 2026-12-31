@@ -14,7 +14,6 @@ import {
   VolumeX,
   Warehouse,
   Waves,
-  Wrench,
   Zap,
 } from 'lucide-react';
 import { DriveTelemetry, PowerUpActions } from '../scene/SkyTrackViewport';
@@ -56,8 +55,6 @@ function PowerUpIcon({ type, className }: { type: PowerUpType; className?: strin
       return <Bomb className={className} aria-hidden="true" />;
     case 'shield':
       return <Shield className={className} aria-hidden="true" />;
-    case 'repair':
-      return <Wrench className={className} aria-hidden="true" />;
     case 'shock':
       return <Radio className={className} aria-hidden="true" />;
   }
@@ -363,7 +360,7 @@ export function DriveHud({
         </button>
       </div>
 
-      {/* Compact Speedometer, Race Position, Integrity Bar & Boost Meter */}
+      {/* Compact Speedometer, Race Position & Boost Meter */}
       <div
         className={`pointer-events-none fixed z-10 flex flex-col items-end ${
           isTouchDevice ? 'bottom-32 right-5' : 'bottom-20 right-5 sm:bottom-20 sm:right-6'
@@ -405,30 +402,11 @@ export function DriveHud({
             </span>
           </div>
 
-          {/* 5-segment hull integrity bar (glows cyan when Shield is active) */}
-          <div
-            className="mt-1.5 flex w-full items-center justify-end gap-1"
-            aria-label={`Hull integrity ${telemetry.hp} of ${telemetry.maxHp}`}
-          >
-            {Array.from({ length: telemetry.maxHp }).map((_, idx) => {
-              const filled = idx < telemetry.hp;
-              const colorClass = telemetry.shieldActive
-                ? 'bg-cyan-300'
-                : telemetry.hp <= 1
-                  ? 'bg-rose-500'
-                  : telemetry.hp === 2
-                    ? 'bg-amber-400'
-                    : 'bg-emerald-400';
-              return (
-                <span
-                  key={idx}
-                  className={`h-1.5 w-3.5 rounded-sm transition-colors ${
-                    filled ? colorClass : 'bg-white/14'
-                  }`}
-                />
-              );
-            })}
-          </div>
+          {telemetry.shieldActive && (
+            <div className="mt-1.5 text-[10px] font-semibold uppercase tracking-wider text-cyan-300">
+              Shield
+            </div>
+          )}
 
           {(telemetry.drifting || telemetry.boosting || chargePct > 0) && (
             <div className="relative mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/15">

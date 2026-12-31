@@ -18,7 +18,6 @@ export type PowerUpType =
   | 'barge'
   | 'mine'
   | 'shield'
-  | 'repair'
   | 'shock';
 
 export interface PowerUpMeta {
@@ -36,7 +35,6 @@ export const POWER_UPS: Record<PowerUpType, PowerUpMeta> = {
   barge: { type: 'barge', label: 'Barge', color: 0xc084fc, hex: '#c084fc', accentHex: '#f3e8ff' },
   mine: { type: 'mine', label: 'Mine', color: 0xff6b1a, hex: '#ff6b1a', accentHex: '#ffedd5' },
   shield: { type: 'shield', label: 'Shield', color: 0x67e8f9, hex: '#67e8f9', accentHex: '#cffafe' },
-  repair: { type: 'repair', label: 'Repair', color: 0x34d399, hex: '#34d399', accentHex: '#d1fae5' },
   shock: { type: 'shock', label: 'Shock', color: 0x60a5fa, hex: '#60a5fa', accentHex: '#dbeafe' },
 };
 
@@ -47,12 +45,10 @@ export const POWER_UP_ORDER: readonly PowerUpType[] = [
   'barge',
   'mine',
   'shield',
-  'repair',
   'shock',
 ];
 
 export const MAX_INVENTORY_SLOTS = 3;
-export const MAX_RACER_HP = 5;
 export const PICKUP_RESPAWN_SECONDS = 6.0;
 export const TOTAL_LAPS = 3;
 
@@ -69,17 +65,17 @@ const LANE_FRACS = [-1, 0, 1] as const;
 const ROW_LAYOUTS: Array<{ t: number; items: [PowerUpType, PowerUpType, PowerUpType] }> = [
   { t: 0.048, items: ['nitro', 'shunt', 'bolt'] },
   { t: 0.118, items: ['shield', 'nitro', 'barge'] },
-  { t: 0.186, items: ['bolt', 'repair', 'mine'] },
+  { t: 0.186, items: ['bolt', 'shield', 'mine'] },
   { t: 0.262, items: ['shunt', 'shock', 'nitro'] },
   { t: 0.312, items: ['barge', 'shield', 'bolt'] },
-  { t: 0.388, items: ['nitro', 'mine', 'repair'] },
+  { t: 0.388, items: ['nitro', 'mine', 'shunt'] },
   { t: 0.468, items: ['shock', 'shunt', 'shield'] },
   { t: 0.542, items: ['bolt', 'nitro', 'barge'] },
   { t: 0.618, items: ['shield', 'shock', 'nitro'] },
-  { t: 0.688, items: ['repair', 'shunt', 'mine'] },
+  { t: 0.688, items: ['shock', 'shunt', 'mine'] },
   { t: 0.778, items: ['nitro', 'barge', 'bolt'] },
   { t: 0.832, items: ['shunt', 'shield', 'shock'] },
-  { t: 0.896, items: ['mine', 'nitro', 'repair'] },
+  { t: 0.896, items: ['mine', 'nitro', 'shield'] },
   { t: 0.942, items: ['bolt', 'shunt', 'nitro'] },
 ];
 
@@ -212,7 +208,6 @@ export interface AiRacerState {
   wheelSpin: number;
   lap: number;
   lapProgress: number;
-  hp: number;
   inventory: PowerUpInventory;
   fireCooldown: number;
   laneTimer: number;
@@ -311,7 +306,6 @@ export function createAiRacers(
       wheelSpin: 0,
       lap: 1,
       lapProgress: slot.t - 0.015,
-      hp: MAX_RACER_HP,
       inventory: { slots: [], selectedIndex: 0 },
       fireCooldown: 1.4 + i * 0.35,
       laneTimer: 1.2 + i * 0.3,
@@ -350,7 +344,6 @@ export interface RaceRacerSnapshot {
   lateral: number;
   lapProgress: number;
   speed: number;
-  hp: number;
   shieldTimer: number;
   primaryColor: number;
   name: string;
@@ -464,7 +457,6 @@ export function stepAiRacer(
       ai.shieldTimer = Math.max(ai.shieldTimer, 1.4);
       ai.lastHitBy = null;
       ai.lastHitTimer = 0;
-      ai.hp = Math.max(ai.hp, 2);
     }
     return;
   }

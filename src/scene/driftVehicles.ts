@@ -736,21 +736,6 @@ export function createDriftKartRig(
   brakeR.visible = false;
   built.bodyTiltGroup.add(brakeL, brakeR);
 
-  // Critical-damage hood ember glow (only visible at 1 HP, flickers like a struggling engine)
-  const frontZ = bbox.max.z;
-  const emberGeom = new THREE.BoxGeometry(Math.max(0.36, size.x * 0.34), 0.12, Math.max(0.24, size.z * 0.12));
-  const emberMat = new THREE.MeshBasicMaterial({
-    color: 0xff5a1f,
-    transparent: true,
-    opacity: 0,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
-  const hoodEmber = new THREE.Mesh(emberGeom, emberMat);
-  hoodEmber.position.set(0, Math.max(0.42, size.y * 0.44), frontZ - Math.max(0.34, size.z * 0.22));
-  hoodEmber.visible = false;
-  built.bodyTiltGroup.add(hoodEmber);
-
   const baseBodyY = built.bodyTiltGroup.position.y;
   const baseBodyRotX = built.bodyTiltGroup.rotation.x;
   const baseBodyRotZ = built.bodyTiltGroup.rotation.z;
@@ -792,17 +777,12 @@ export function createDriftKartRig(
     const driftCharge = s.driftCharge ?? 0;
     const bumpRoll = s.bumpRoll ?? 0;
     const bumpPitch = s.bumpPitch ?? 0;
-    const damageLevel = s.damageLevel ?? 0;
-    const misfire =
-      damageLevel >= 0.6 && panic <= 0.05
-        ? Math.sin(s.time * 41) * 0.018 * damageLevel + Math.sin(s.time * 17) * 0.008 * damageLevel
-        : 0;
     const vib =
       panic > 0.05
         ? Math.sin(s.time * 34) * 0.022 * panic
         : absSpeed > 0.04
-          ? Math.sin(s.wheelSpin * 0.65) * 0.012 * absSpeed + misfire
-          : Math.sin(s.time * 2.4) * 0.008 + misfire;
+          ? Math.sin(s.wheelSpin * 0.65) * 0.012 * absSpeed
+          : Math.sin(s.time * 2.4) * 0.008;
 
     built.bodyTiltGroup.position.y = baseBodyY + vib;
     const hasTumble =
@@ -856,27 +836,12 @@ export function createDriftKartRig(
       }
     }
 
-    // Brake light glow bars (with subtle electrical sputter flicker when heavily damaged)
-    const flickerCut = damageLevel >= 0.6 && Math.sin(s.time * 39 + 1.1) > 0.62;
-    const showBrake = Boolean(s.braking && !isFalling && !flickerCut);
-    const critHazardFlash =
-      damageLevel >= 0.85 && !isFalling && !s.braking && Math.sin(s.time * 14) > 0.55;
-    brakeL.visible = showBrake || critHazardFlash;
-    brakeR.visible = showBrake || critHazardFlash;
+    // Brake light glow bars
+    const showBrake = Boolean(s.braking && !isFalling);
+    brakeL.visible = showBrake;
+    brakeR.visible = showBrake;
     if (showBrake) {
       brakeMat.opacity = 0.88;
-    } else if (critHazardFlash) {
-      brakeMat.opacity = 0.52;
-    }
-
-    // Critical under-hood engine ember flicker (only at 1 HP)
-    const showEmber = damageLevel >= 0.85 && !isFalling;
-    hoodEmber.visible = showEmber;
-    if (showEmber) {
-      const pulse = 0.5 + 0.5 * Math.sin(s.time * 26 + Math.sin(s.time * 9) * 2.1);
-      emberMat.opacity = 0.25 + pulse * 0.58;
-      emberMat.color.setHex(pulse > 0.72 ? 0xfbbf24 : 0xff4d1a);
-      hoodEmber.scale.set(0.9 + pulse * 0.24, 0.85 + pulse * 0.3, 0.9 + pulse * 0.22);
     }
   };
 
@@ -889,8 +854,6 @@ export function createDriftKartRig(
     flameMat.dispose();
     brakeGeom.dispose();
     brakeMat.dispose();
-    emberGeom.dispose();
-    emberMat.dispose();
   };
 
   return {
