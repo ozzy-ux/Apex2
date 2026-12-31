@@ -391,11 +391,11 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
       skyRig.keyLight.position.set(520, 580, -320);
       skyRig.hemiLight.color.setHex(0x88beff);
       skyRig.hemiLight.groundColor.setHex(0x7c3e52);
-      skyRig.hemiLight.intensity = 1.56;
+      skyRig.hemiLight.intensity = 1.4;
       skyRig.rimLight.color.setHex(0xffb478);
-      skyRig.rimLight.intensity = 0.94;
+      skyRig.rimLight.intensity = 0.86;
       skyRig.rimLight.position.set(-420, 220, 480);
-      renderer.toneMappingExposure = 1.1;
+      renderer.toneMappingExposure = 1.04;
     } else if (isGranite) {
       skyRig.skyMesh.visible = false;
       graniteSky = createGraniteSky(renderer.capabilities.getMaxAnisotropy(), renderer);

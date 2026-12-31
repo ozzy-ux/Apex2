@@ -876,37 +876,73 @@ export function buildCanyonTrack(maxAnisotropy = 4): TrackBuildResult {
 
   const spanW = finishFrame.width + 3.6;
   const archHalf = spanW * 0.5;
-  const pillarGeom = new THREE.BoxGeometry(2.4, 13.5, 4.4);
-  const headerGeom = new THREE.BoxGeometry(spanW + 3.2, 2.7, 4.2);
-  const headerGlowGeom = new THREE.BoxGeometry(spanW - 1.2, 0.55, 4.48);
-  const pillarGlowGeom = new THREE.BoxGeometry(0.45, 11.4, 4.65);
-  geometries.push(pillarGeom, headerGeom, headerGlowGeom, pillarGlowGeom);
+  const pillarGeom = new THREE.BoxGeometry(3.2, 14.4, 5.4);
+  const pillarInsetGeom = new THREE.BoxGeometry(1.45, 10.8, 5.7);
+  const headerGeom = new THREE.BoxGeometry(spanW + 4.8, 3.5, 5.2);
+  const headerCapGeom = new THREE.BoxGeometry(spanW + 5.6, 0.72, 5.6);
+  const headerPanelGeom = new THREE.BoxGeometry(spanW * 0.38, 1.85, 5.45);
+  const headerGlowGeom = new THREE.BoxGeometry(spanW - 0.6, 0.42, 5.55);
+  const pillarGlowGeom = new THREE.BoxGeometry(0.38, 11.6, 5.75);
+  const braceGeom = new THREE.BoxGeometry(0.62, 6.8, 0.62);
+  const finGeom = new THREE.BoxGeometry(0.55, 4.6, 2.4);
+  geometries.push(
+    pillarGeom,
+    pillarInsetGeom,
+    headerGeom,
+    headerCapGeom,
+    headerPanelGeom,
+    headerGlowGeom,
+    pillarGlowGeom,
+    braceGeom,
+    finGeom
+  );
 
   for (const side of [-1, 1]) {
-    const pillar = new THREE.Mesh(pillarGeom, silverArmorMat);
-    pillar.position.set(side * (archHalf + 0.6), 6.2, 0);
-    pillar.rotation.z = side * 0.08;
+    const pillar = new THREE.Mesh(pillarGeom, frameSteelMat);
+    pillar.position.set(side * (archHalf + 0.7), 6.5, 0);
+    pillar.rotation.z = side * 0.06;
     finishHolder.add(pillar);
 
+    const inset = new THREE.Mesh(pillarInsetGeom, slateTrimMat);
+    inset.position.set(side * (archHalf + 0.7), 6.4, 0);
+    inset.rotation.z = side * 0.06;
+    finishHolder.add(inset);
+
     const pAccent = new THREE.Mesh(pillarGlowGeom, cyanGlowMat);
-    pAccent.position.set(side * (archHalf - 0.52), 6.0, 0);
-    pAccent.rotation.z = side * 0.08;
+    pAccent.position.set(side * (archHalf - 0.42), 6.2, 0);
+    pAccent.rotation.z = side * 0.06;
     finishHolder.add(pAccent);
 
-    const baseFoot = new THREE.Mesh(new THREE.BoxGeometry(3.4, 3.2, 5.4), slateTrimMat);
+    const baseFoot = new THREE.Mesh(new THREE.BoxGeometry(4.2, 3.4, 6.2), slateTrimMat);
     geometries.push(baseFoot.geometry);
-    baseFoot.position.set(side * (archHalf + 0.9), -0.6, 0);
+    baseFoot.position.set(side * (archHalf + 1.05), -0.55, 0);
     finishHolder.add(baseFoot);
+
+    const brace = new THREE.Mesh(braceGeom, slateTrimMat);
+    brace.position.set(side * (archHalf - 1.6), 10.4, 0);
+    brace.rotation.z = side * 0.72;
+    finishHolder.add(brace);
+
+    const fin = new THREE.Mesh(finGeom, silverArmorMat);
+    fin.position.set(side * (archHalf + 2.15), 12.6, 0);
+    fin.rotation.z = side * -0.18;
+    finishHolder.add(fin);
   }
-  const header = new THREE.Mesh(headerGeom, silverArmorMat);
-  header.position.set(0, 12.9, 0);
+  const header = new THREE.Mesh(headerGeom, frameSteelMat);
+  header.position.set(0, 13.15, 0);
   finishHolder.add(header);
+  const headerCap = new THREE.Mesh(headerCapGeom, slateTrimMat);
+  headerCap.position.set(0, 15.05, 0);
+  finishHolder.add(headerCap);
+  const headerPanel = new THREE.Mesh(headerPanelGeom, slateTrimMat);
+  headerPanel.position.set(0, 13.15, 0);
+  finishHolder.add(headerPanel);
   const headerCyan = new THREE.Mesh(headerGlowGeom, cyanGlowMat);
   headerCyan.position.set(0, 12.05, 0);
   finishHolder.add(headerCyan);
   const headerGold = new THREE.Mesh(headerGlowGeom, amberGlowMat);
-  headerGold.scale.set(0.92, 0.72, 1.01);
-  headerGold.position.set(0, 13.55, 0);
+  headerGold.scale.set(0.94, 0.78, 1.01);
+  headerGold.position.set(0, 14.35, 0);
   finishHolder.add(headerGold);
   group.add(finishHolder);
 
@@ -931,19 +967,26 @@ export function buildCanyonTrack(maxAnisotropy = 4): TrackBuildResult {
     const innerRadius = Math.max(11.6, f.width * 0.5 + 2.6);
     const ringCenterY = Math.max(4.6, innerRadius * 0.36);
 
-    const outerGeom = new THREE.TorusGeometry(innerRadius + 2.1, 2.35, 14, 40);
+    const outerGeom = new THREE.TorusGeometry(innerRadius + 1.65, 1.42, 12, 40);
     geometries.push(outerGeom);
-    const outerMesh = new THREE.Mesh(outerGeom, silverArmorMat);
+    const outerMesh = new THREE.Mesh(outerGeom, frameSteelMat);
     outerMesh.position.y = ringCenterY;
-    outerMesh.scale.set(1.04, 1.0, 1.55);
+    outerMesh.scale.set(1.04, 1.0, 1.42);
     holder.add(outerMesh);
 
-    const crownGeom = new THREE.TorusGeometry(innerRadius + 2.15, 1.05, 8, 20, Math.PI * 0.34);
+    const lipGeom = new THREE.TorusGeometry(innerRadius + 0.42, 0.48, 8, 36);
+    geometries.push(lipGeom);
+    const lipMesh = new THREE.Mesh(lipGeom, slateTrimMat);
+    lipMesh.position.y = ringCenterY;
+    lipMesh.scale.set(1.04, 1.0, 1.55);
+    holder.add(lipMesh);
+
+    const crownGeom = new THREE.TorusGeometry(innerRadius + 1.72, 0.72, 8, 20, Math.PI * 0.38);
     geometries.push(crownGeom);
     const crownMesh = new THREE.Mesh(crownGeom, slateTrimMat);
-    crownMesh.position.set(0, ringCenterY + 1.05, 0);
-    crownMesh.rotation.z = Math.PI * 0.33;
-    crownMesh.scale.set(1.0, 1.0, 3.6);
+    crownMesh.position.set(0, ringCenterY + 0.85, 0);
+    crownMesh.rotation.z = Math.PI * 0.31;
+    crownMesh.scale.set(1.0, 1.0, 3.1);
     holder.add(crownMesh);
 
     const innerAmberGeom = new THREE.TorusGeometry(innerRadius - 0.1, 0.42, 10, 44);
