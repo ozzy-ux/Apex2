@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { createHalfDomeCliffPBR } from './granitePbrMaps';
 
+export const GRANITE_FOG_COLOR = 0xe4c9a6;
+export const GRANITE_FOG_DENSITY = 0.00015;
+
 export interface GraniteSkyRig {
   group: THREE.Group;
   fog: THREE.FogExp2;
@@ -382,7 +385,7 @@ export function createGraniteSky(maxAnisotropy = 4, renderer?: THREE.WebGLRender
   group.name = 'GraniteSkyRig';
 
   const sunDir = new THREE.Vector3(0.32, 0.24, -0.92).normalize();
-  const horizonHex = 0xe8caa4;
+  const horizonHex = GRANITE_FOG_COLOR;
   const zenithColor = new THREE.Color(0x4c73a8);
   const midSkyColor = new THREE.Color(0xadbdcc);
   const horizonColor = new THREE.Color(horizonHex);
@@ -426,7 +429,7 @@ export function createGraniteSky(maxAnisotropy = 4, renderer?: THREE.WebGLRender
   group.add(monolith.group);
 
   const backgroundColor = new THREE.Color(horizonHex);
-  const fog = new THREE.FogExp2(horizonHex, 0.00027);
+  const fog = new THREE.FogExp2(horizonHex, GRANITE_FOG_DENSITY);
 
   return {
     group,

@@ -1163,7 +1163,7 @@ export function buildSanctumWorld(isMobile = false, maxAnisotropy = 4): SanctumW
   const gz = aqFrame.position.z - aqFrame.binormal.z * gDist;
   const heroBaseY = Math.max(SANCTUM_LAGOON_WATER_Y + 8, aqFrame.position.y - 38);
   heroGuardian.position.set(gx, heroBaseY, gz);
-  heroGuardian.lookAt(aqFrame.position.x, aqFrame.position.y + 8, aqFrame.position.z);
+  heroGuardian.rotation.y = Math.atan2(aqFrame.position.x - gx, aqFrame.position.z - gz);
   group.add(heroGuardian);
 
   const heroIslet = buildTerracedGuardianIslet(38, 36, 4011, disposables);
@@ -1176,7 +1176,7 @@ export function buildSanctumWorld(isMobile = false, maxAnisotropy = 4): SanctumW
   const sz = swFrame.position.z + swFrame.binormal.z * 38;
   const sideBaseY = Math.max(SANCTUM_LAGOON_WATER_Y + 6, swFrame.position.y - 16);
   sideGuardian.position.set(sx, sideBaseY, sz);
-  sideGuardian.lookAt(swFrame.position.x, swFrame.position.y + 4, swFrame.position.z);
+  sideGuardian.rotation.y = Math.atan2(swFrame.position.x - sx, swFrame.position.z - sz);
   group.add(sideGuardian);
 
   const sideIslet = buildTerracedGuardianIslet(26, 26, 4029, disposables);

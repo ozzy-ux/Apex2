@@ -15,6 +15,7 @@ import {
   type PBRMapSet,
 } from './granitePbrMaps';
 import { batchStaticMeshes } from './staticMeshBatcher';
+import { GRANITE_FOG_COLOR, GRANITE_FOG_DENSITY } from './graniteSky';
 
 export interface GraniteWorldResult {
   group: THREE.Group;
@@ -466,11 +467,11 @@ export function buildGraniteWorld(
     uDeepColor: { value: new THREE.Color(0x1f4354) },
     uShallowColor: { value: new THREE.Color(0x4b747a) },
     uSkyZenith: { value: new THREE.Color(0x4c73a8) },
-    uSkyHorizon: { value: new THREE.Color(0xe8caa4) },
+    uSkyHorizon: { value: new THREE.Color(GRANITE_FOG_COLOR) },
     uSunColor: { value: new THREE.Color(0xffdfa6) },
     uFoamColor: { value: new THREE.Color(0xf2ebe0) },
-    uFogColor: { value: new THREE.Color(0xe8caa4) },
-    uFogDensity: { value: 0.00027 },
+    uFogColor: { value: new THREE.Color(GRANITE_FOG_COLOR) },
+    uFogDensity: { value: GRANITE_FOG_DENSITY },
     uHasNormalMap: { value: riverNormal ? 1.0 : 0.0 },
     uNormalMap: { value: riverNormal },
   };
@@ -1009,8 +1010,8 @@ export function buildGraniteWorld(
     uWaterColor: { value: new THREE.Color(0x9bc3dc) },
     uFoamColor: { value: new THREE.Color(0xf7eee2) },
     uSunTint: { value: new THREE.Color(0xffdfa8) },
-    uFogColor: { value: new THREE.Color(0xe8caa4) },
-    uFogDensity: { value: 0.00027 },
+    uFogColor: { value: new THREE.Color(GRANITE_FOG_COLOR) },
+    uFogDensity: { value: GRANITE_FOG_DENSITY },
   };
   const wfMat = new THREE.ShaderMaterial({
     uniforms: waterfallUniforms,
