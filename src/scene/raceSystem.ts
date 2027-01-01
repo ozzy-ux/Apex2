@@ -187,7 +187,14 @@ export function getAiPersonality(driverId: string, slotIndex: number): AiPersona
     case 'compact-hatch':
     case 'micro-kei':
     case 'pink-lowrider':
+    case 'surfer-van':
       return 'apex';
+    case 'pizza-pickup':
+      return 'hunter';
+    case 'taco-van':
+      return 'blocker';
+    case 'ice-cream-truck':
+      return 'brawler';
     default:
       return PERSONALITY_FALLBACK[slotIndex % PERSONALITY_FALLBACK.length];
   }
@@ -274,8 +281,8 @@ export function createAiRacers(
   if (shouldShuffle) {
     shuffleInPlace(candidates);
   }
-  // Tighter pack spread so drafting, form swings & weapons constantly swap positions
-  const basePaces = [1.045, 1.032, 1.02, 1.008, 0.996, 0.985, 0.974];
+  // Straight-line pace sits near a boosted player lap; rubber band keeps the pack honest
+  const basePaces = [1.09, 1.076, 1.062, 1.048, 1.034, 1.02, 1.006];
   const paces = shouldShuffle ? shuffleInPlace([...basePaces]) : basePaces;
   const gridSlots: Array<{ t: number; lateral: number }> = [
     { t: 0.018, lateral: 4.5 },
@@ -337,7 +344,7 @@ export function createAiRacers(
       bodyRoll: 0,
       formBias: 0,
       formTarget: initFormTarget,
-      formTimer: 5 + Math.random() * 7,
+      formTimer: 6 + Math.random() * 8,
       formPhase: Math.random() * Math.PI * 2,
     };
   });
@@ -552,55 +559,48 @@ export function stepAiRacer(
   ai.drafting =
     draftTargetLat !== null && draftBestDist >= 12 && draftBestDist < 34 && Math.abs(ai.lateral - draftTargetLat) < 2.8;
 
-  // Dynamic Blur-style race form swings (hot streaks vs brief slumps) so pack order churns naturally
-  ai.formPhase = (ai.formPhase ?? 0) + dt * 0.16;
+  // Mild form swings so pack order still churns without fighting the catch-up band
+  ai.formPhase = (ai.formPhase ?? 0) + dt * 0.14;
   ai.formTimer = (ai.formTimer ?? 6) - dt;
   if (ai.formTimer <= 0) {
-    ai.formTimer = 5.5 + Math.random() * 8.5;
-    ai.formTarget = (Math.random() - 0.46) * 0.072; // slight bias toward exciting forward surges
+    ai.formTimer = 6.5 + Math.random() * 8.5;
+    ai.formTarget = (Math.random() - 0.48) * 0.042;
   }
   const formTarget = ai.formTarget ?? 0;
-  ai.formBias = (ai.formBias ?? 0) + (formTarget - (ai.formBias ?? 0)) * Math.min(1, dt * 0.65);
-  const dynamicForm = ai.formBias + Math.sin(ai.formPhase) * 0.018;
+  ai.formBias = (ai.formBias ?? 0) + (formTarget - (ai.formBias ?? 0)) * Math.min(1, dt * 0.55);
+  const dynamicForm = ai.formBias + Math.sin(ai.formPhase) * 0.01;
 
-  // Pack-relative + player-relative rubber-banding so nobody stays stranded in last
-  let packSum = playerLapProgress;
-  let packCount = 1;
-  let leaderProg = playerLapProgress;
+  // Meter-based player gap: catch up when trailing, ease off when far ahead
+  const playerGapM = (playerLapProgress - ai.lapProgress) * totalLengthMeters;
+  let catchUp = 0;
+  let easeOff = 0;
+  if (playerGapM > 10) {
+    catchUp = Math.min(0.22, (playerGapM - 10) * 0.00185);
+  } else if (playerGapM < -16) {
+    easeOff = Math.min(0.34, (-playerGapM - 16) * 0.00185);
+  }
+
+  let packLeaderProg = playerLapProgress;
   if (rivals) {
     for (let i = 0; i < rivals.length; i++) {
       const rv = rivals[i];
-      if (rv.isPlayer || rv.id === ai.id) continue;
-      packSum += rv.lapProgress;
-      packCount++;
-      if (rv.lapProgress > leaderProg) leaderProg = rv.lapProgress;
+      if (rv.id === ai.id) continue;
+      if (rv.lapProgress > packLeaderProg) packLeaderProg = rv.lapProgress;
     }
   }
-  const packAvg = packSum / packCount;
-  const playerGap = playerLapProgress - ai.lapProgress; // >0 means player is ahead
-  const packGap = packAvg - ai.lapProgress; // >0 means car is trailing the pack
-  const leaderGap = leaderProg - ai.lapProgress;
+  const packGapM = (packLeaderProg - ai.lapProgress) * totalLengthMeters;
+  const packCatch = packGapM > 42 ? Math.min(0.055, (packGapM - 42) * 0.00038) : 0;
 
-  const playerBand =
-    playerGap >= 0
-      ? Math.min(0.16, playerGap * 1.25)
-      : Math.max(-0.085, playerGap * 0.72);
-  const packBand =
-    packGap >= 0
-      ? Math.min(0.085, packGap * 0.95) + Math.min(0.04, Math.max(0, leaderGap - 0.06) * 0.45)
-      : Math.max(-0.055, packGap * 0.65);
-  const rubberBand = Math.max(-0.11, Math.min(0.19, playerBand * 0.68 + packBand * 0.58));
-
-  const cornerSlowdown = 1 - Math.min(0.055, Math.abs(frame.curvature) * 5.0);
-  const draftBonus = ai.drafting ? 0.072 : 0;
+  const cornerSlowdown = 1 - Math.min(0.09, Math.abs(frame.curvature) * 7.1);
+  const draftBonus = ai.drafting ? 0.06 : 0;
   const maxCruiseSpeed = DRIVE_CONSTANTS.MAX_SPEED * handling.maxSpeedScale;
   const maxBoostSpeed = DRIVE_CONSTANTS.BOOST_MAX_SPEED * handling.boostSpeedScale;
   const desiredMax =
     ai.stunTimer > 0
       ? maxCruiseSpeed * 0.52 * handling.hitSlowRetention
       : ai.boostTimer > 0
-        ? maxBoostSpeed * 1.0
-        : maxCruiseSpeed * (ai.basePace + dynamicForm + rubberBand + draftBonus) * cornerSlowdown;
+        ? maxBoostSpeed * (1 - easeOff * 0.96)
+        : maxCruiseSpeed * (ai.basePace + dynamicForm + catchUp - easeOff + packCatch + draftBonus) * cornerSlowdown;
 
   // Match launch vs top-end pull personality for AI rivals
   const speedRatio = Math.max(0, Math.min(1, ai.speed / Math.max(1, maxCruiseSpeed)));
@@ -613,9 +613,9 @@ export function stepAiRacer(
 
   // Steering intelligence: clean apex line -> boost pads -> pickups -> overtake/draft -> soft spacing -> mine dodge
   if (ai.laneTimer <= 0) {
-    ai.laneTimer = 1.6 + Math.random() * 1.5;
-    const apexBias = Math.abs(frame.curvature) > 0.005 ? Math.sign(frame.curvature) * (maxLat * 0.58) : 0;
-    ai.targetLateral = apexBias + (Math.random() - 0.5) * (maxLat * 0.55);
+    ai.laneTimer = 2.8 + Math.random() * 1.7;
+    const apexBias = Math.abs(frame.curvature) > 0.005 ? Math.sign(frame.curvature) * (maxLat * 0.52) : 0;
+    ai.targetLateral = apexBias + (Math.random() - 0.5) * (maxLat * 0.38);
   }
 
   // Hunters tuck into slipstream cones from afar to build speed
@@ -628,28 +628,33 @@ export function stepAiRacer(
     ai.targetLateral = ai.targetLateral * 0.58 + blockTargetLat * 0.42;
   }
 
-  // Target upcoming boost pads
+  // Target upcoming boost pads only when the car is already close to that lane
   const activePads = getActiveBoostPads();
-  const padLookAheadT = 58 / Math.max(1, totalLengthMeters);
+  const padLookAheadT = 42 / Math.max(1, totalLengthMeters);
   for (let i = 0; i < activePads.length; i++) {
     const pad = activePads[i];
     const dtAhead = wrappedDeltaT(ai.t, pad.t);
     if (dtAhead > 0 && dtAhead < padLookAheadT) {
-      ai.targetLateral = pad.lateralCenter;
+      const latGap = Math.abs(pad.lateralCenter - ai.lateral);
+      const aheadM = dtAhead * totalLengthMeters;
+      if (latGap < 3.2 || (aheadM < 30 && latGap < 5.0)) {
+        ai.targetLateral = pad.lateralCenter;
+      }
       break;
     }
   }
 
-  // Aim toward nearby pickup if inventory has room
-  const lookAheadT = 48 / Math.max(1, totalLengthMeters);
+  // Collect a pickup only when it is already near the current racing line
+  const lookAheadT = 32 / Math.max(1, totalLengthMeters);
   if (ai.inventory.slots.length < MAX_INVENTORY_SLOTS) {
+    const reach = ai.inventory.slots.length === 0 ? 3.4 : 2.4;
     let bestD = Infinity;
     let bestLat: number | null = null;
     for (let i = 0; i < pickups.length; i++) {
       const pk = pickups[i];
       if (pk.respawnTimer > 0) continue;
       const dtAhead = wrappedDeltaT(ai.t, pk.t);
-      if (dtAhead > 0 && dtAhead < lookAheadT) {
+      if (dtAhead > 0 && dtAhead < lookAheadT && Math.abs(pk.lateral - ai.lateral) <= reach) {
         const score = dtAhead * totalLengthMeters + Math.abs(pk.lateral - ai.lateral) * 1.1;
         if (score < bestD) {
           bestD = score;
@@ -850,8 +855,9 @@ export function stepAiRacer(
       const pad = activePads[i];
       if (Math.abs(wrappedDeltaT(ai.t, pad.t)) <= (pad.lengthMeters * 0.5 + 1.5) / totalLengthMeters) {
         if (Math.abs(ai.lateral - pad.lateralCenter) <= pad.widthMeters * 0.5 + 1.0) {
-          ai.boostTimer = Math.max(ai.boostTimer, 1.35);
-          ai.padCooldown = 0.8;
+          ai.boostTimer = Math.max(ai.boostTimer, 1.55);
+          ai.speed = Math.max(ai.speed, DRIVE_CONSTANTS.MAX_SPEED * 0.98);
+          ai.padCooldown = 0.65;
           break;
         }
       }
@@ -890,6 +896,88 @@ export function stepAiRacer(
     ai.lap += 1;
   }
   ai.wheelSpin += (ai.speed * dt) / DRIVE_CONSTANTS.WHEEL_RADIUS;
+}
+
+export interface AiThreatSnapshot {
+  ownerId: string;
+  kind: ActiveProjectile['kind'];
+  t: number;
+  lateral: number;
+}
+
+/**
+ * Pick a held item for a deliberate use, or null to keep holding.
+ * Shield answers incoming fire, nitro answers a gap, mines cover a close chase.
+ */
+export function chooseAiPowerUpSlot(
+  ai: AiRacerState,
+  rivals: readonly RaceRacerSnapshot[],
+  threats: readonly AiThreatSnapshot[],
+  totalLengthMeters: number,
+  playerLapProgress: number
+): number | null {
+  const slots = ai.inventory.slots;
+  if (slots.length === 0) return null;
+
+  const findSlot = (type: PowerUpType): number => slots.indexOf(type);
+
+  if (ai.shieldTimer <= 0) {
+    const shieldIdx = findSlot('shield');
+    if (shieldIdx >= 0) {
+      for (let i = 0; i < threats.length; i++) {
+        const th = threats[i];
+        if (th.ownerId === ai.id) continue;
+        if (th.kind !== 'bolt' && th.kind !== 'shunt' && th.kind !== 'shock') continue;
+        const dist = trackSpaceDistance(ai.t, ai.lateral, th.t, th.lateral, totalLengthMeters);
+        if (dist < 42) return shieldIdx;
+      }
+    }
+  }
+
+  let nearestRivalM = Infinity;
+  let rivalAheadM = Infinity;
+  let rivalAheadLat = Infinity;
+  let rivalBehindM = Infinity;
+  let rivalBehindLat = Infinity;
+  let leading = ai.lapProgress >= playerLapProgress;
+  for (let i = 0; i < rivals.length; i++) {
+    const rv = rivals[i];
+    if (rv.id === ai.id) continue;
+    if (rv.lapProgress > ai.lapProgress) leading = false;
+    const ds = wrappedDeltaT(ai.t, rv.t) * totalLengthMeters;
+    const absDl = Math.abs(rv.lateral - ai.lateral);
+    const dist = Math.hypot(ds, rv.lateral - ai.lateral);
+    if (dist < nearestRivalM) nearestRivalM = dist;
+    if (ds > 0 && ds < rivalAheadM) {
+      rivalAheadM = ds;
+      rivalAheadLat = absDl;
+    }
+    if (ds < 0 && -ds < rivalBehindM) {
+      rivalBehindM = -ds;
+      rivalBehindLat = absDl;
+    }
+  }
+
+  const bargeIdx = findSlot('barge');
+  if (bargeIdx >= 0 && nearestRivalM < 11) return bargeIdx;
+
+  const behindPlayerM = (playerLapProgress - ai.lapProgress) * totalLengthMeters;
+  const nitroIdx = findSlot('nitro');
+  if (nitroIdx >= 0 && (behindPlayerM > 12 || rivalAheadM < 28)) return nitroIdx;
+
+  const boltIdx = findSlot('bolt');
+  if (boltIdx >= 0 && rivalAheadM > 6 && rivalAheadM < 38 && rivalAheadLat < 3.1) return boltIdx;
+
+  const shuntIdx = findSlot('shunt');
+  if (shuntIdx >= 0 && rivalAheadM > 8 && rivalAheadM < 90) return shuntIdx;
+
+  const mineIdx = findSlot('mine');
+  if (mineIdx >= 0 && rivalBehindM > 5 && rivalBehindM < 26 && rivalBehindLat < 5) return mineIdx;
+
+  const shockIdx = findSlot('shock');
+  if (shockIdx >= 0 && !leading && nearestRivalM < 80) return shockIdx;
+
+  return null;
 }
 
 export function sortRaceStandings(racers: readonly RaceRacerSnapshot[]): RaceRacerSnapshot[] {
