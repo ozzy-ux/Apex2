@@ -23,6 +23,7 @@ import {
   withPlayerName,
   type SeasonState,
 } from './ui/seasonStandings';
+import { preloadUiAssets } from './ui/assetPreloader';
 
 type GameScreen = 'loading' | 'menu' | 'setup' | 'race' | 'viewer';
 
@@ -167,6 +168,7 @@ export default function App() {
   const finishRecordedRef = useRef(false);
   const [viewportMounted, setViewportMounted] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
+  const [assetsReady, setAssetsReady] = useState(devTools);
   const [loadProgress, setLoadProgress] = useState(8);
   const [screen, setScreen] = useState<GameScreen>(devTools ? 'viewer' : 'loading');
   const [paused, setPaused] = useState(false);
@@ -177,10 +179,10 @@ export default function App() {
 
   const kartName = getRacerMeta(driverId, paintByVehicle[driverId]).name;
   const raceHeld = !devTools && (screen !== 'race' || !sceneReady);
-  const showLoading = !devTools && (!sceneReady || screen === 'loading');
-  const showMenu = !devTools && sceneReady && screen === 'menu' && !rankingsOpen;
-  const showSetup = !devTools && sceneReady && screen === 'setup' && !rankingsOpen;
-  const showRankings = !devTools && sceneReady && rankingsOpen;
+  const showLoading = !devTools && (!sceneReady || !assetsReady || screen === 'loading');
+  const showMenu = !devTools && sceneReady && assetsReady && screen === 'menu' && !rankingsOpen;
+  const showSetup = !devTools && sceneReady && assetsReady && screen === 'setup' && !rankingsOpen;
+  const showRankings = !devTools && sceneReady && assetsReady && rankingsOpen;
   const seasonRows = useMemo(() => rankSeason(season, driverId), [season, driverId]);
   const showRaceUi = cameraMode === 'drive' && (devTools || screen === 'race') && sceneReady;
   const showHints =
@@ -208,13 +210,23 @@ export default function App() {
   }, [sceneReady, loadedArenaId]);
 
   useEffect(() => {
-    if (!sceneReady || devTools) return;
+    let active = true;
+    preloadUiAssets().then(() => {
+      if (active) setAssetsReady(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!sceneReady || !assetsReady || devTools) return;
     if (screen === 'loading') {
       setScreen(pendingRaceAfterLoad.current ? 'race' : 'menu');
       pendingRaceAfterLoad.current = false;
       setPaused(false);
     }
-  }, [sceneReady, screen, devTools]);
+  }, [sceneReady, assetsReady, screen, devTools]);
 
   useEffect(() => {
     if (hintsSeen || telemetry.countdownStep !== 0) return;

@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import { Mountain, Route, Shuffle, Warehouse, Zap } from 'lucide-react';
 import type { ArenaId } from '../scene/trackMath';
 import { ARENA_ORDER, getArenaCard } from '../ui/arenaCatalog';
@@ -25,14 +25,6 @@ export const SetupScreen = memo(function SetupScreen({
 }: SetupScreenProps) {
   const activeCard = useMemo(() => getArenaCard(arenaId), [arenaId]);
   const activeStats = useMemo(() => getTrackOutlineData(arenaId).stats, [arenaId]);
-
-  useEffect(() => {
-    for (const id of ARENA_ORDER) {
-      const img = new Image();
-      img.decoding = 'async';
-      img.src = getArenaCard(id).imageUrl;
-    }
-  }, []);
 
   return (
     <div className="menu-stage fixed inset-0 z-40 flex flex-col overflow-hidden px-4 py-4 sm:px-8 sm:py-6 [@media(max-height:460px)]:px-3 [@media(max-height:460px)]:py-2.5">
