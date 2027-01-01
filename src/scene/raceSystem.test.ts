@@ -260,6 +260,7 @@ test('AI steering, heading, and drift slip interpolate smoothly without single-f
   ai.lateral = -5.0;
   ai.targetLateral = 6.0;
   ai.laneTimer = 10;
+  ai.launchHoldTimer = 0;
   ai.speed = 55;
   ai.steerLatVel = 0;
   ai.headingOffset = 0;
@@ -441,5 +442,153 @@ test('AI item choice shields incoming fire, nitros a gap, and holds when nothing
     chooseAiPowerUpSlot(ai, lonely, [], TOTAL_LEN, lonely[0].lapProgress),
     null,
     'shield should stay held when nobody is threatening'
+  );
+
+  ai.lapProgress = 0.12;
+  ai.t = 0.12;
+  ai.inventory = { slots: ['barge'], selectedIndex: 0 };
+  const alongside = [
+    {
+      id: 'player',
+      isPlayer: true,
+      t: 0.12 + 4 / TOTAL_LEN,
+      lateral: 3.2,
+      lapProgress: 0.12,
+      speed: 60,
+      shieldTimer: 0,
+      primaryColor: 0xeaecef,
+      name: 'Rally Coupe',
+    },
+  ];
+  assert.equal(
+    chooseAiPowerUpSlot(ai, alongside, [], TOTAL_LEN, alongside[0].lapProgress),
+    null,
+    'barge should stay held through the opening pack'
+  );
+  ai.lapProgress = 0.28;
+  ai.t = 0.28;
+  alongside[0].t = 0.28 + 4 / TOTAL_LEN;
+  alongside[0].lapProgress = 0.28;
+  assert.equal(
+    chooseAiPowerUpSlot(ai, alongside, [], TOTAL_LEN, alongside[0].lapProgress),
+    0,
+    'barge should fire later when a rival is alongside'
+  );
+});
+
+test('start grid holds separate lanes instead of collapsing into the first items', () => {
+  const roster = [
+    { driverId: 'rally-coupe', name: 'Rally Coupe', primaryColor: 0xeaecef },
+    { driverId: 'compact-hatch', name: 'Compact Hatch', primaryColor: 0x3ba4e6 },
+    { driverId: 'street-kart', name: 'Street Kart', primaryColor: 0xf28c38 },
+    { driverId: 'beach-buggy', name: 'Beach Buggy', primaryColor: 0x35c4b8 },
+    { driverId: 'police-sedan', name: 'Police Sedan', primaryColor: 0x383d46 },
+    { driverId: 'taxi-sedan', name: 'Taxi Sedan', primaryColor: 0xeea544 },
+    { driverId: 'micro-kei', name: 'Micro Kei', primaryColor: 0x8cc248 },
+    { driverId: 'pink-lowrider', name: 'Pink Lowrider', primaryColor: 0xe85f9d },
+  ];
+  const ais = createAiRacers(roster, 'rally-coupe');
+  const pickups = createInitialPickups();
+  const firstPickupT = pickups[0].t;
+
+  assert.equal(ais.length, 7);
+  for (let i = 0; i < ais.length; i++) {
+    assert.ok(ais[i].t < firstPickupT - 8 / TOTAL_LEN, `grid car ${i} should start behind the first pickup row`);
+    assert.equal(ais[i].targetLateral, ais[i].lateral);
+    assert.ok(ais[i].fireCooldown > 8.5, `rival ${i} should hold items through the opening, cooldown ${ais[i].fireCooldown}`);
+  }
+  for (let i = 0; i < ais.length; i++) {
+    for (let j = i + 1; j < ais.length; j++) {
+      if (Math.abs(ais[i].lateral - ais[j].lateral) < 1.0) {
+        const gapM = Math.abs(ais[i].t - ais[j].t) * TOTAL_LEN;
+        assert.ok(gapM > 15, `same-lane grid gap should clear the overtake window, got ${gapM.toFixed(1)}m`);
+      }
+    }
+  }
+
+  const startLaterals = ais.map((ai) => ai.lateral);
+  for (let step = 0; step < 210; step++) {
+    const rivals = [
+      {
+        id: 'player',
+        isPlayer: true,
+        t: 0.015,
+        lateral: 0,
+        lapProgress: 0,
+        speed: 40,
+        shieldTimer: 0,
+        primaryColor: 1,
+        name: 'Player',
+      },
+      ...ais.map((ai) => ({
+        id: ai.id,
+        isPlayer: false,
+        t: ai.t,
+        lateral: ai.lateral,
+        lapProgress: ai.lapProgress,
+        speed: ai.speed,
+        shieldTimer: ai.shieldTimer,
+        primaryColor: ai.primaryColor,
+        name: ai.name,
+      })),
+    ];
+    for (const ai of ais) {
+      stepAiRacer(ai, 0.02, [], pickups, 1 / 60, TOTAL_LEN, true, rivals);
+    }
+  }
+
+  const held = ais.filter((ai, i) => Math.abs(ai.lateral - startLaterals[i]) < 1.6).length;
+  assert.ok(held >= 5, `most rivals should still be near their start lane after the launch, held ${held}`);
+  const nearCenter = ais.filter((ai) => Math.abs(ai.lateral) < 1.8).length;
+  assert.ok(nearCenter <= 2, `launch should not funnel the pack into the center, ${nearCenter} cars sat on the centerline`);
+
+  const speeds = ais.map((ai) => ai.speed);
+  const spread = Math.max(...speeds) - Math.min(...speeds);
+  assert.ok(spread > 1.5, `launch speeds should spread with pace and chassis, got ${spread.toFixed(2)} m/s`);
+  assert.ok(
+    ais.every((ai) => ai.fireCooldown > 1.5),
+    'rivals should still be holding items just after the launch'
+  );
+});
+
+test('a trailing rival leaves a pickup for the car already closer to it', () => {
+  const roster = [
+    { driverId: 'rally-coupe', name: 'Rally Coupe', primaryColor: 0xeaecef },
+    { driverId: 'compact-hatch', name: 'Compact Hatch', primaryColor: 0x3ba4e6 },
+    { driverId: 'taxi-sedan', name: 'Taxi Sedan', primaryColor: 0xeea544 },
+  ];
+  const ais = createAiRacers(roster, 'rally-coupe');
+  const leader = ais[0];
+  const trailer = ais[1];
+  for (const ai of [leader, trailer]) {
+    ai.lateral = 5.4;
+    ai.targetLateral = 5.4;
+    ai.laneTimer = 8;
+    ai.speed = 55;
+    ai.launchHoldTimer = 0;
+    ai.inventory = { slots: [], selectedIndex: 0 };
+  }
+  leader.t = 0.2;
+  leader.lapProgress = 0.2;
+  trailer.t = 0.2 - 18 / TOTAL_LEN;
+  trailer.lapProgress = trailer.t;
+  const pickup = [{ id: 'right', t: 0.2 + 10 / TOTAL_LEN, lateral: 6.2, type: 'nitro' as const, respawnTimer: 0 }];
+  const rivals = [leader, trailer].map((ai) => ({
+    id: ai.id,
+    isPlayer: false,
+    t: ai.t,
+    lateral: ai.lateral,
+    lapProgress: ai.lapProgress,
+    speed: ai.speed,
+    shieldTimer: 0,
+    primaryColor: ai.primaryColor,
+    name: ai.name,
+  }));
+  stepAiRacer(leader, 0.2, [], pickup, 1 / 60, TOTAL_LEN, true, rivals);
+  stepAiRacer(trailer, 0.2, [], pickup, 1 / 60, TOTAL_LEN, true, rivals);
+  assert.ok(Math.abs(leader.targetLateral - 6.2) < 0.2, `closer car should take the pickup lane, got ${leader.targetLateral}`);
+  assert.ok(
+    Math.abs(trailer.targetLateral - 5.4) < 0.4,
+    `trailing car should leave the claimed pickup, got ${trailer.targetLateral}`
   );
 });

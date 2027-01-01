@@ -3,6 +3,7 @@ import {
   getActiveTrackGap,
   getActiveTrackSplit,
   getLateralBounds,
+  getTrackMetadata,
   getTrackSplitProfileAt,
   getTrackSurfaceOffsetAt,
   getTrackWidthAt,
@@ -209,6 +210,8 @@ export interface AiRacerState {
   t: number;
   lateral: number;
   targetLateral: number;
+  gridLateral?: number; // starting lane held through the launch so the grid does not collapse
+  launchHoldTimer?: number; // seconds remaining in the start-lane hold
   speed: number;
   basePace: number; // fraction of player MAX_SPEED
   headingOffset: number;
@@ -284,14 +287,18 @@ export function createAiRacers(
   // Straight-line pace sits near a boosted player lap; rubber band keeps the pack honest
   const basePaces = [1.09, 1.076, 1.062, 1.048, 1.034, 1.02, 1.006];
   const paces = shouldShuffle ? shuffleInPlace([...basePaces]) : basePaces;
+  // Meter-based 2-wide stagger so same-side cars start outside the 15 m overtake window
+  // and the front row still sits behind the first pickup line on every arena.
+  const trackLen = Math.max(1, getTrackMetadata().totalLengthMeters);
+  const playerT = DRIVE_CONSTANTS.START_T;
   const gridSlots: Array<{ t: number; lateral: number }> = [
-    { t: 0.018, lateral: 4.5 },
-    { t: 0.0195, lateral: -4.5 },
-    { t: 0.022, lateral: 4.5 },
-    { t: 0.0235, lateral: -4.5 },
-    { t: 0.026, lateral: 4.5 },
-    { t: 0.0275, lateral: -4.5 },
-    { t: 0.03, lateral: 0.0 },
+    { t: playerT + 18 / trackLen, lateral: 5.4 },
+    { t: playerT + 26 / trackLen, lateral: -5.4 },
+    { t: playerT + 38 / trackLen, lateral: 5.4 },
+    { t: playerT + 46 / trackLen, lateral: -5.4 },
+    { t: playerT + 58 / trackLen, lateral: 5.4 },
+    { t: playerT + 66 / trackLen, lateral: -5.4 },
+    { t: playerT + 74 / trackLen, lateral: 0.0 },
   ];
 
   return gridSlots.map((slot, i) => {
@@ -307,6 +314,8 @@ export function createAiRacers(
       t: slot.t,
       lateral: slot.lateral,
       targetLateral: slot.lateral,
+      gridLateral: slot.lateral,
+      launchHoldTimer: 3.2,
       speed: 0,
       basePace: paces[i % paces.length] + paceJitter,
       headingOffset: 0,
@@ -320,7 +329,7 @@ export function createAiRacers(
       lap: 1,
       lapProgress: slot.t - 0.015,
       inventory: { slots: [], selectedIndex: 0 },
-      fireCooldown: 1.4 + i * 0.35,
+      fireCooldown: 9.2 + i * 0.4,
       laneTimer: 1.2 + i * 0.3,
       padCooldown: 0,
       airHeight: 0,
@@ -492,6 +501,9 @@ export function stepAiRacer(
   let swipeCandidateDir: -1 | 0 | 1 = 0;
   let swipeCandidateIsRetaliation = false;
   let swipeBestDist = Infinity;
+  let launchLeadSpeed: number | null = null;
+  let launchLeadDist = Infinity;
+  const holdingLaunchLane = (ai.launchHoldTimer ?? 0) > 0 && ai.lap <= 1 && ai.t < 0.12;
 
   if (rivals && rivals.length > 0 && !ai.airborne) {
     for (let i = 0; i < rivals.length; i++) {
@@ -501,13 +513,22 @@ export function stepAiRacer(
       const dl = rv.lateral - ai.lateral; // >0 = rival is to bot's right
       const absDl = Math.abs(dl);
 
+      // Launch hold keeps the start lane, so lift instead of closing onto the car ahead
+      if (holdingLaunchLane && ds > 3.0 && ds < 14 && absDl < 2.8 && ds < launchLeadDist) {
+        launchLeadDist = ds;
+        launchLeadSpeed = rv.speed;
+      }
+
       // 1. Clean overtake: if a car is closely ahead in our lane (3.5m..15m), pull out to pass instead of rear-ending!
       if (ds > 3.5 && ds < 15 && absDl < 3.4) {
         if (ds < overtakeBestDist) {
           overtakeBestDist = ds;
           const roomRight = maxLat - 1.2 - rv.lateral;
           const roomLeft = rv.lateral + maxLat - 1.2;
-          const passSign = roomRight >= roomLeft ? 1 : -1;
+          // Pass on the outside of a wide car so both sides of the grid do not dive into the center together
+          const outsideSign: 1 | -1 = Math.abs(rv.lateral) > 1.2 ? (rv.lateral >= 0 ? 1 : -1) : roomRight >= roomLeft ? 1 : -1;
+          const roomOutside = outsideSign > 0 ? roomRight : roomLeft;
+          const passSign = roomOutside > 3.2 ? outsideSign : ((-outsideSign) as 1 | -1);
           overtakeTargetLat = Math.max(-maxLat + 1.0, Math.min(maxLat - 1.0, rv.lateral + passSign * 4.4));
         }
       } else if (ds >= 12 && ds < 34 && absDl < (personality === 'hunter' ? 5.2 : 3.0)) {
@@ -606,109 +627,145 @@ export function stepAiRacer(
   const speedRatio = Math.max(0, Math.min(1, ai.speed / Math.max(1, maxCruiseSpeed)));
   const pull = handling.topEndPull;
   const pullShape = Math.max(0.58, 1 - speedRatio * Math.max(0.04, 0.24 - pull * 0.45) + speedRatio * speedRatio * pull * 0.34);
+  const launching = (ai.launchHoldTimer ?? 0) > 0 && ai.lap <= 1 && ai.t < 0.12;
+  if ((ai.launchHoldTimer ?? 0) > 0) {
+    ai.launchHoldTimer = Math.max(0, (ai.launchHoldTimer ?? 0) - dt);
+  }
+  if (launching) {
+    ai.laneTimer = Math.max(ai.laneTimer, 1.4);
+  }
+  // Pace and chassis already differ; a modest launch spread keeps the grid from leaving as one block
+  const launchBias = launching ? 0.975 + (ai.basePace - 1.04) * 0.55 : 1;
   const baseAccel = ai.boostTimer > 0 ? 68 : ai.stunTimer > 0 ? 18 : ai.drafting ? 54 : 46;
-  const accel = baseAccel * handling.accelScale * (ai.boostTimer > 0 ? 1.0 : pullShape);
+  const accel = baseAccel * handling.accelScale * (ai.boostTimer > 0 ? 1.0 : pullShape) * launchBias;
   ai.speed += (desiredMax - ai.speed) * Math.min(1, dt * (accel / 18));
+  if (holdingLaunchLane && launchLeadSpeed !== null && ai.speed > launchLeadSpeed + 1.0) {
+    ai.speed = launchLeadSpeed + 1.0;
+  }
   ai.speed = Math.max(0, Math.min(maxBoostSpeed * 1.04, ai.speed));
 
-  // Steering intelligence: clean apex line -> boost pads -> pickups -> overtake/draft -> soft spacing -> mine dodge
-  if (ai.laneTimer <= 0) {
-    ai.laneTimer = 2.8 + Math.random() * 1.7;
-    const apexBias = Math.abs(frame.curvature) > 0.005 ? Math.sign(frame.curvature) * (maxLat * 0.52) : 0;
-    ai.targetLateral = apexBias + (Math.random() - 0.5) * (maxLat * 0.38);
-  }
-
-  // Hunters tuck into slipstream cones from afar to build speed
-  if (personality === 'hunter' && draftTargetLat !== null && draftBestDist >= 12) {
-    ai.targetLateral = ai.targetLateral * 0.4 + draftTargetLat * 0.6;
-  }
-
-  // Blockers gently defend the line when the player closes within passing range
-  if (blockTargetLat !== null && personality === 'blocker') {
-    ai.targetLateral = ai.targetLateral * 0.58 + blockTargetLat * 0.42;
-  }
-
-  // Target upcoming boost pads only when the car is already close to that lane
   const activePads = getActiveBoostPads();
-  const padLookAheadT = 42 / Math.max(1, totalLengthMeters);
-  for (let i = 0; i < activePads.length; i++) {
-    const pad = activePads[i];
-    const dtAhead = wrappedDeltaT(ai.t, pad.t);
-    if (dtAhead > 0 && dtAhead < padLookAheadT) {
-      const latGap = Math.abs(pad.lateralCenter - ai.lateral);
-      const aheadM = dtAhead * totalLengthMeters;
-      if (latGap < 3.2 || (aheadM < 30 && latGap < 5.0)) {
-        ai.targetLateral = pad.lateralCenter;
-      }
-      break;
-    }
-  }
 
-  // Collect a pickup only when it is already near the current racing line
-  const lookAheadT = 32 / Math.max(1, totalLengthMeters);
-  if (ai.inventory.slots.length < MAX_INVENTORY_SLOTS) {
-    const reach = ai.inventory.slots.length === 0 ? 3.4 : 2.4;
-    let bestD = Infinity;
-    let bestLat: number | null = null;
-    for (let i = 0; i < pickups.length; i++) {
-      const pk = pickups[i];
-      if (pk.respawnTimer > 0) continue;
-      const dtAhead = wrappedDeltaT(ai.t, pk.t);
-      if (dtAhead > 0 && dtAhead < lookAheadT && Math.abs(pk.lateral - ai.lateral) <= reach) {
-        const score = dtAhead * totalLengthMeters + Math.abs(pk.lateral - ai.lateral) * 1.1;
-        if (score < bestD) {
-          bestD = score;
-          bestLat = pk.lateral;
+  // Hold the starting lane through GO, the first pickup row, and the launch pad.
+  // Grid neighbors sit in the overtake window, so an early pull-out funnels everyone into the center.
+  if (launching) {
+    ai.targetLateral = ai.gridLateral ?? ai.lateral;
+  } else {
+    // Steering intelligence: clean apex line -> boost pads -> pickups -> overtake/draft -> soft spacing -> mine dodge
+    if (ai.laneTimer <= 0) {
+      ai.laneTimer = 2.8 + Math.random() * 1.7;
+      const apexBias = Math.abs(frame.curvature) > 0.005 ? Math.sign(frame.curvature) * (maxLat * 0.52) : 0;
+      ai.targetLateral = apexBias + (Math.random() - 0.5) * (maxLat * 0.38);
+    }
+
+    // Hunters tuck into slipstream cones from afar to build speed
+    if (personality === 'hunter' && draftTargetLat !== null && draftBestDist >= 12) {
+      ai.targetLateral = ai.targetLateral * 0.4 + draftTargetLat * 0.6;
+    }
+
+    // Blockers gently defend the line when the player closes within passing range
+    if (blockTargetLat !== null && personality === 'blocker') {
+      ai.targetLateral = ai.targetLateral * 0.58 + blockTargetLat * 0.42;
+    }
+
+    // Target upcoming boost pads only when the car is already close to that lane
+    const padLookAheadT = 42 / Math.max(1, totalLengthMeters);
+    for (let i = 0; i < activePads.length; i++) {
+      const pad = activePads[i];
+      const dtAhead = wrappedDeltaT(ai.t, pad.t);
+      if (dtAhead > 0 && dtAhead < padLookAheadT) {
+        const latGap = Math.abs(pad.lateralCenter - ai.lateral);
+        if (latGap < 3.2) {
+          ai.targetLateral = pad.lateralCenter;
+        }
+        break;
+      }
+    }
+
+    // Collect a pickup only when it is already near the current racing line
+    const lookAheadT = 32 / Math.max(1, totalLengthMeters);
+    if (ai.inventory.slots.length < MAX_INVENTORY_SLOTS) {
+      const reach = ai.inventory.slots.length === 0 ? 3.4 : 2.4;
+      let bestD = Infinity;
+      let bestLat: number | null = null;
+      for (let i = 0; i < pickups.length; i++) {
+        const pk = pickups[i];
+        if (pk.respawnTimer > 0) continue;
+        const dtAhead = wrappedDeltaT(ai.t, pk.t);
+        if (dtAhead > 0 && dtAhead < lookAheadT && Math.abs(pk.lateral - ai.lateral) <= reach) {
+          // Leave a pickup for the rival already closer to it so two cars do not dive onto the same item
+          let claimed = false;
+          if (rivals) {
+            for (let r = 0; r < rivals.length; r++) {
+              const rv = rivals[r];
+              if (rv.id === ai.id) continue;
+              const rvAhead = wrappedDeltaT(rv.t, pk.t);
+              if (
+                rvAhead > 0 &&
+                rvAhead + 1.5 / Math.max(1, totalLengthMeters) < dtAhead &&
+                Math.abs(rv.lateral - pk.lateral) < 3.2
+              ) {
+                claimed = true;
+                break;
+              }
+            }
+          }
+          if (claimed) continue;
+          const score = dtAhead * totalLengthMeters + Math.abs(pk.lateral - ai.lateral) * 1.1;
+          if (score < bestD) {
+            bestD = score;
+            bestLat = pk.lateral;
+          }
         }
       }
+      if (bestLat !== null) ai.targetLateral = bestLat;
     }
-    if (bestLat !== null) ai.targetLateral = bestLat;
-  }
 
-  // Clean overtaking overrides cruising/blocking so bots pass AROUND slower cars instead of slamming bumpers
-  if (overtakeTargetLat !== null) {
-    ai.targetLateral = overtakeTargetLat;
-  }
-
-  // Subtle spacing bias so bots fan out naturally side-by-side instead of rubbing doors all lap
-  if (Math.abs(spaceBias) > 0.05 && (ai.swerveTimer ?? 0) <= 0) {
-    ai.targetLateral += Math.max(-2.6, Math.min(2.6, spaceBias));
-  }
-
-  // Rare, purposeful side-swipe: retaliate if just hit, or occasional brawler check on straights
-  if (
-    (ai.swerveTimer ?? 0) <= 0 &&
-    (ai.attackCooldown ?? 0) <= 0 &&
-    (ai.bumpRecoveryTimer ?? 0) <= 0 &&
-    swipeCandidateDir !== 0 &&
-    ai.stunTimer <= 0
-  ) {
-    const chance = swipeCandidateIsRetaliation ? 0.65 : 0.16;
-    if (Math.random() < chance) {
-      ai.swerveDir = swipeCandidateDir;
-      ai.swerveTimer = swipeCandidateIsRetaliation ? 0.34 : 0.28;
-      ai.attackCooldown = swipeCandidateIsRetaliation ? 5.0 : 8.5 + Math.random() * 3.0;
-    } else {
-      // Long backoff so bots stay calm and racing-focused between checks
-      ai.attackCooldown = swipeCandidateIsRetaliation ? 1.1 : 2.2;
+    // Clean overtaking overrides cruising/blocking so bots pass AROUND slower cars instead of slamming bumpers
+    if (overtakeTargetLat !== null) {
+      ai.targetLateral = overtakeTargetLat;
     }
-  }
-  if ((ai.swerveTimer ?? 0) > 0 && (ai.swerveDir ?? 0) !== 0) {
-    const safeEdge = maxLat - 1.1;
-    ai.targetLateral = Math.max(-safeEdge, Math.min(safeEdge, ai.lateral + (ai.swerveDir ?? 0) * 4.2));
-  }
 
-  // Dodge armed mines directly in path (highest safety priority!)
-  for (let i = 0; i < activeMines.length; i++) {
-    const m = activeMines[i];
-    if (m.ownerId === ai.id) continue;
-    const dtAhead = wrappedDeltaT(ai.t, m.t);
-    if (dtAhead > 0 && dtAhead < 36 / Math.max(1, totalLengthMeters)) {
-      if (Math.abs(ai.lateral - m.lateral) < 3.4) {
-        ai.targetLateral = m.lateral >= 0 ? -maxLat * 0.65 : maxLat * 0.65;
-        ai.swerveDir = 0;
-        ai.swerveTimer = 0;
-        break;
+    // Subtle spacing bias so bots fan out naturally side-by-side instead of rubbing doors all lap
+    if (Math.abs(spaceBias) > 0.05 && (ai.swerveTimer ?? 0) <= 0) {
+      ai.targetLateral += Math.max(-2.6, Math.min(2.6, spaceBias));
+    }
+
+    // Rare, purposeful side-swipe: retaliate if just hit, or occasional brawler check on straights
+    if (
+      (ai.swerveTimer ?? 0) <= 0 &&
+      (ai.attackCooldown ?? 0) <= 0 &&
+      (ai.bumpRecoveryTimer ?? 0) <= 0 &&
+      swipeCandidateDir !== 0 &&
+      ai.stunTimer <= 0
+    ) {
+      const chance = swipeCandidateIsRetaliation ? 0.65 : 0.16;
+      if (Math.random() < chance) {
+        ai.swerveDir = swipeCandidateDir;
+        ai.swerveTimer = swipeCandidateIsRetaliation ? 0.34 : 0.28;
+        ai.attackCooldown = swipeCandidateIsRetaliation ? 5.0 : 8.5 + Math.random() * 3.0;
+      } else {
+        // Long backoff so bots stay calm and racing-focused between checks
+        ai.attackCooldown = swipeCandidateIsRetaliation ? 1.1 : 2.2;
+      }
+    }
+    if ((ai.swerveTimer ?? 0) > 0 && (ai.swerveDir ?? 0) !== 0) {
+      const safeEdge = maxLat - 1.1;
+      ai.targetLateral = Math.max(-safeEdge, Math.min(safeEdge, ai.lateral + (ai.swerveDir ?? 0) * 4.2));
+    }
+
+    // Dodge armed mines directly in path (highest safety priority!)
+    for (let i = 0; i < activeMines.length; i++) {
+      const m = activeMines[i];
+      if (m.ownerId === ai.id) continue;
+      const dtAhead = wrappedDeltaT(ai.t, m.t);
+      if (dtAhead > 0 && dtAhead < 36 / Math.max(1, totalLengthMeters)) {
+        if (Math.abs(ai.lateral - m.lateral) < 3.4) {
+          ai.targetLateral = m.lateral >= 0 ? -maxLat * 0.65 : maxLat * 0.65;
+          ai.swerveDir = 0;
+          ai.swerveTimer = 0;
+          break;
+        }
       }
     }
   }
@@ -959,7 +1016,8 @@ export function chooseAiPowerUpSlot(
   }
 
   const bargeIdx = findSlot('barge');
-  if (bargeIdx >= 0 && nearestRivalM < 11) return bargeIdx;
+  // Barge only a rival that is actually alongside, and not while the opening pack is still shoulder to shoulder
+  if (bargeIdx >= 0 && nearestRivalM < 9.5 && ai.lapProgress > 0.22) return bargeIdx;
 
   const behindPlayerM = (playerLapProgress - ai.lapProgress) * totalLengthMeters;
   const nitroIdx = findSlot('nitro');
