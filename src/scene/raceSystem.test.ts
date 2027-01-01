@@ -4,9 +4,11 @@ import {
   addPickupToInventory,
   BOLT_MAX_CHARGES,
   consumeSelectedPowerUp,
+  chooseAiPowerUpSlot,
   createAiRacers,
   createInitialPickups,
   cycleInventorySlot,
+  getAiPersonality,
   getSlotCharges,
   MAX_INVENTORY_SLOTS,
   POWER_UP_ORDER,
@@ -282,4 +284,162 @@ test('AI steering, heading, and drift slip interpolate smoothly without single-f
     stepAiRacer(ai, 0.05, [], [], 1 / 60, TOTAL_LEN, true);
   }
   assert.ok(ai.lateral > -3.0, `bot should smoothly glide toward target lane, got ${ai.lateral}`);
+});
+
+test('garage cars keep a fixed racing personality', () => {
+  assert.equal(getAiPersonality('pizza-pickup', 0), 'hunter');
+  assert.equal(getAiPersonality('surfer-van', 1), 'apex');
+  assert.equal(getAiPersonality('taco-van', 2), 'blocker');
+  assert.equal(getAiPersonality('ice-cream-truck', 3), 'brawler');
+});
+
+test('AI holds a racing line instead of diving across the road for a far pickup', () => {
+  const roster = [
+    { driverId: 'rally-coupe', name: 'Rally Coupe', primaryColor: 0xeaecef },
+    { driverId: 'compact-hatch', name: 'Compact Hatch', primaryColor: 0x3ba4e6 },
+  ];
+  const [ai] = createAiRacers(roster, 'rally-coupe');
+  ai.t = 0.18;
+  ai.lateral = 0;
+  ai.targetLateral = 0;
+  ai.laneTimer = 8;
+  ai.speed = 55;
+  const farPickup = [
+    { id: 'far', t: 0.18 + 18 / TOTAL_LEN, lateral: 6.6, type: 'nitro' as const, respawnTimer: 0 },
+  ];
+  stepAiRacer(ai, 0.18, [], farPickup, 1 / 60, TOTAL_LEN, true);
+  assert.ok(Math.abs(ai.targetLateral) < 1.2, `far pickup should not yank the lane, got ${ai.targetLateral}`);
+
+  const nearPickup = [
+    { id: 'near', t: 0.18 + 16 / TOTAL_LEN, lateral: 1.6, type: 'nitro' as const, respawnTimer: 0 },
+  ];
+  stepAiRacer(ai, 0.18, [], nearPickup, 1 / 60, TOTAL_LEN, true);
+  assert.ok(Math.abs(ai.targetLateral - 1.6) < 0.2, `near pickup should stay collectible, got ${ai.targetLateral}`);
+});
+
+test('trailing rivals catch up and leading rivals ease off', () => {
+  const roster = [
+    { driverId: 'police-sedan', name: 'Police Sedan', primaryColor: 0x383d46 },
+    { driverId: 'taxi-sedan', name: 'Taxi Sedan', primaryColor: 0xeea544 },
+    { driverId: 'rally-coupe', name: 'Rally Coupe', primaryColor: 0xeaecef },
+  ];
+  const ais = createAiRacers(roster, 'rally-coupe');
+  const chaser = ais[0];
+  const leader = ais[1];
+  for (const ai of [chaser, leader]) {
+    ai.t = 0.12;
+    ai.lateral = 0;
+    ai.targetLateral = 0;
+    ai.laneTimer = 10;
+    ai.speed = 58;
+    ai.basePace = 1.04;
+    ai.formBias = 0;
+    ai.formTarget = 0;
+    ai.formPhase = 0;
+    ai.formTimer = 30;
+    ai.boostTimer = 0;
+    ai.driftDir = 0;
+  }
+  chaser.lapProgress = 0.2;
+  leader.lapProgress = 0.2 + 90 / TOTAL_LEN;
+  const playerProgress = 0.2 + 70 / TOTAL_LEN;
+
+  for (let i = 0; i < 90; i++) {
+    stepAiRacer(chaser, playerProgress, [], [], 1 / 60, TOTAL_LEN, true);
+    stepAiRacer(leader, playerProgress, [], [], 1 / 60, TOTAL_LEN, true);
+    chaser.formBias = 0;
+    leader.formBias = 0;
+    chaser.boostTimer = 0;
+    leader.boostTimer = 0;
+  }
+  assert.ok(
+    chaser.speed > leader.speed + 2.5,
+    `trailing rival should run faster than the leader, chaser ${chaser.speed.toFixed(1)} leader ${leader.speed.toFixed(1)}`
+  );
+});
+
+test('AI item choice shields incoming fire, nitros a gap, and holds when nothing is useful', () => {
+  const roster = [
+    { driverId: 'compact-hatch', name: 'Compact Hatch', primaryColor: 0x3ba4e6 },
+    { driverId: 'rally-coupe', name: 'Rally Coupe', primaryColor: 0xeaecef },
+  ];
+  const [ai] = createAiRacers(roster, 'rally-coupe');
+  ai.t = 0.22;
+  ai.lateral = 0;
+  ai.lapProgress = 0.22;
+  ai.shieldTimer = 0;
+  ai.inventory = { slots: ['shield', 'nitro', 'mine'], selectedIndex: 0 };
+
+  const playerAhead = [
+    {
+      id: 'player',
+      isPlayer: true,
+      t: 0.22 + 40 / TOTAL_LEN,
+      lateral: 0,
+      lapProgress: 0.22 + 40 / TOTAL_LEN,
+      speed: 60,
+      shieldTimer: 0,
+      primaryColor: 0xeaecef,
+      name: 'Rally Coupe',
+    },
+  ];
+  const incomingBolt = [
+    { ownerId: 'player', kind: 'bolt' as const, t: 0.22 - 18 / TOTAL_LEN, lateral: 0.4 },
+  ];
+  assert.equal(
+    chooseAiPowerUpSlot(ai, playerAhead, incomingBolt, TOTAL_LEN, playerAhead[0].lapProgress),
+    0,
+    'incoming bolt should trigger shield'
+  );
+
+  ai.inventory = { slots: ['nitro', 'mine'], selectedIndex: 0 };
+  assert.equal(
+    chooseAiPowerUpSlot(ai, playerAhead, [], TOTAL_LEN, playerAhead[0].lapProgress),
+    0,
+    'nitro should fire when the player is well ahead'
+  );
+
+  ai.t = 0.3;
+  ai.lapProgress = 0.3;
+  ai.inventory = { slots: ['mine', 'shield'], selectedIndex: 0 };
+  const playerBehind = [
+    {
+      id: 'player',
+      isPlayer: true,
+      t: 0.3 - 14 / TOTAL_LEN,
+      lateral: 0.5,
+      lapProgress: 0.3 - 14 / TOTAL_LEN,
+      speed: 60,
+      shieldTimer: 0,
+      primaryColor: 0xeaecef,
+      name: 'Rally Coupe',
+    },
+  ];
+  assert.equal(
+    chooseAiPowerUpSlot(ai, playerBehind, [], TOTAL_LEN, playerBehind[0].lapProgress),
+    0,
+    'mine should drop when a rival is close behind'
+  );
+
+  ai.t = 0.31;
+  ai.lapProgress = 0.31;
+  ai.inventory = { slots: ['shield'], selectedIndex: 0 };
+  const lonely = [
+    {
+      id: 'player',
+      isPlayer: true,
+      t: 0.31 + 180 / TOTAL_LEN,
+      lateral: 0,
+      lapProgress: 0.31 + 180 / TOTAL_LEN,
+      speed: 60,
+      shieldTimer: 0,
+      primaryColor: 0xeaecef,
+      name: 'Rally Coupe',
+    },
+  ];
+  assert.equal(
+    chooseAiPowerUpSlot(ai, lonely, [], TOTAL_LEN, lonely[0].lapProgress),
+    null,
+    'shield should stay held when nobody is threatening'
+  );
 });

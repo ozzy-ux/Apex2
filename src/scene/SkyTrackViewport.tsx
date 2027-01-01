@@ -50,6 +50,7 @@ import {
   AI_RESPAWN_DROP_DURATION,
   AiRacerState,
   BargeWave,
+  chooseAiPowerUpSlot,
   consumeSelectedPowerUp,
   createAiRacers,
   createInitialPickups,
@@ -67,6 +68,7 @@ import {
   TOTAL_LAPS,
   trackSpaceDistance,
   wrappedDeltaT,
+  type AiThreatSnapshot,
 } from './raceSystem';
 import {
   createBargeWaveMesh,
@@ -742,6 +744,7 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
     let liveWaves: LiveBargeWave[] = [];
     let liveItemEffects: LiveItemEffect[] = [];
     const _activeMines: ActiveProjectile[] = [];
+    const _aiThreats: AiThreatSnapshot[] = [];
     const combatGroup = new THREE.Group();
     combatGroup.name = 'CombatFX';
     scene.add(combatGroup);
@@ -1546,7 +1549,7 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
 
       const now = performance.now();
       const rawDt = Math.max(0.001, (now - lastPerf) / 1000);
-      const dt = Math.min(0.08, rawDt);
+      const dt = Math.min(0.05, rawDt);
       lastPerf = now;
       simTime += dt;
 
@@ -1850,9 +1853,17 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
       // Step AI rival racers & combat simulation (held cleanly on grid during 3-2-1 countdown)
       const racingActive = mode === 'drive' && !countdownHold && !raceFinished && !frozenByHitstop;
       _activeMines.length = 0;
+      _aiThreats.length = 0;
       for (let i = 0; i < liveProjectiles.length; i++) {
-        if (liveProjectiles[i].data.kind === 'mine') {
-          _activeMines.push(liveProjectiles[i].data);
+        const proj = liveProjectiles[i].data;
+        _aiThreats.push({
+          ownerId: proj.ownerId,
+          kind: proj.kind,
+          t: proj.t,
+          lateral: proj.lateral,
+        });
+        if (proj.kind === 'mine') {
+          _activeMines.push(proj);
         }
       }
 
@@ -1901,43 +1912,28 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
           kartEffects.burstAt(_burstPos, 0x38e8ff, 14, 7);
         }
 
-        // Smarter tactical AI power-up selection & faster firing cadence
+        // Hold items until a real chance appears, then fire the matching slot
         const aiActiveOnRoad = (ent.state.fallTimer ?? 0) <= 0 && (ent.state.respawnDropTimer ?? 0) <= 0;
         if (racingActive && aiActiveOnRoad && ent.state.fireCooldown <= 0 && ent.state.inventory.slots.length > 0) {
-          const slots = ent.state.inventory.slots;
-          const aiAheadOfPlayer = ent.state.lapProgress > driveState.lapProgress;
-          const distToPlayer = trackSpaceDistance(
-            ent.state.t,
-            ent.state.lateral,
-            driveState.t,
-            driveState.lateral,
-            totalLen
+          const pickIdx = chooseAiPowerUpSlot(
+            ent.state,
+            rivalSnaps ?? [],
+            _aiThreats,
+            totalLen,
+            driveState.lapProgress
           );
-          const dsToPlayer = wrappedDeltaT(ent.state.t, driveState.t) * totalLen;
-          let pickIdx = 0;
-          if (distToPlayer < 12 && slots.includes('barge')) {
-            pickIdx = slots.indexOf('barge');
-          } else if (dsToPlayer > 4 && dsToPlayer < 46 && Math.abs(driveState.lateral - ent.state.lateral) < 8 && slots.includes('bolt')) {
-            pickIdx = slots.indexOf('bolt');
-          } else if (aiAheadOfPlayer && slots.includes('mine')) {
-            pickIdx = slots.indexOf('mine');
-          } else if (aiAheadOfPlayer && slots.includes('shield')) {
-            pickIdx = slots.indexOf('shield');
-          } else if (!aiAheadOfPlayer && slots.includes('nitro')) {
-            pickIdx = slots.indexOf('nitro');
-          } else if (!aiAheadOfPlayer && slots.includes('shunt')) {
-            pickIdx = slots.indexOf('shunt');
-          }
-          ent.state.inventory.selectedIndex = pickIdx;
-          const preCharges = getSlotCharges(ent.state.inventory, pickIdx);
-          const used = consumeSelectedPowerUp(ent.state.inventory);
-          if (used) {
-            const remaining = preCharges > 1 ? preCharges - 1 : 0;
-            activatePowerUp(ent.state.id, used, ent.state.t, ent.state.lateral, ent.state.speed, remaining);
-            ent.state.fireCooldown =
-              used === 'bolt' && remaining > 0
-                ? 0.48 + Math.random() * 0.28
-                : 1.5 + Math.random() * 1.4;
+          if (pickIdx !== null) {
+            ent.state.inventory.selectedIndex = pickIdx;
+            const preCharges = getSlotCharges(ent.state.inventory, pickIdx);
+            const used = consumeSelectedPowerUp(ent.state.inventory);
+            if (used) {
+              const remaining = preCharges > 1 ? preCharges - 1 : 0;
+              activatePowerUp(ent.state.id, used, ent.state.t, ent.state.lateral, ent.state.speed, remaining);
+              ent.state.fireCooldown =
+                used === 'bolt' && remaining > 0
+                  ? 0.48 + Math.random() * 0.28
+                  : 1.7 + Math.random() * 1.3;
+            }
           }
         }
       }
