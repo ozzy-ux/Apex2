@@ -145,6 +145,7 @@ export interface SkyTrackViewportProps {
   garageOpen?: boolean;
   raceHeld?: boolean;
   paused?: boolean;
+  renderSuspended?: boolean;
   isPlaying: boolean;
   scrubTarget: number | null;
   touchInputRef: MutableRefObject<DriveInput>;
@@ -199,6 +200,7 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
   garageOpen = false,
   raceHeld = false,
   paused = false,
+  renderSuspended = false,
   isPlaying,
   scrubTarget,
   touchInputRef,
@@ -223,6 +225,7 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
     garageOpen,
     raceHeld,
     paused,
+    renderSuspended,
     isPlaying,
     scrubTarget,
     resetCounter,
@@ -241,6 +244,7 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
   stateRef.current.garageOpen = garageOpen;
   stateRef.current.raceHeld = raceHeld;
   stateRef.current.paused = paused;
+  stateRef.current.renderSuspended = renderSuspended;
   stateRef.current.isPlaying = isPlaying;
   stateRef.current.scrubTarget = scrubTarget;
   stateRef.current.resetCounter = resetCounter;
@@ -251,6 +255,14 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
   stateRef.current.onScrubConsumed = onScrubConsumed;
   stateRef.current.onReady = onReady;
   stateRef.current.onLoadProgress = onLoadProgress;
+
+  const wakeTickRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    if (!renderSuspended) {
+      wakeTickRef.current?.();
+    }
+  }, [renderSuspended]);
 
   // Trigger camera transition when cameraMode changes
   const appliedRef = useRef({
@@ -1551,8 +1563,16 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
     const _fwd = new THREE.Vector3();
     const _right = new THREE.Vector3();
 
+    let suspendedWaiting = false;
+
     const tick = () => {
       if (disposed) return;
+
+      if (readySent && stateRef.current.renderSuspended) {
+        suspendedWaiting = true;
+        return;
+      }
+      suspendedWaiting = false;
 
       const now = performance.now();
       const rawDt = Math.max(0.001, (now - lastPerf) / 1000);
@@ -3715,11 +3735,22 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
       }
     };
 
+    // Allow React to resume the loop instantly when renderSuspended flips false
+    const wakeIfSuspended = () => {
+      if (!disposed && suspendedWaiting && !stateRef.current.renderSuspended) {
+        suspendedWaiting = false;
+        lastPerf = performance.now();
+        frameId = requestAnimationFrame(tick);
+      }
+    };
+    wakeTickRef.current = wakeIfSuspended;
+
     // Kick off first frame cleanly
     tick();
 
     return () => {
       disposed = true;
+      wakeTickRef.current = null;
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
       window.removeEventListener('resize', handleResize);

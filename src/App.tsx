@@ -138,8 +138,8 @@ export default function App() {
     setActiveArena(initial);
     return initial;
   });
-  setActiveArena(arenaId);
-  const trackMeta = useMemo(() => getTrackMetadata(arenaId), [arenaId]);
+  const [loadedArenaId, setLoadedArenaId] = useState<ArenaId>(arenaId);
+  const trackMeta = useMemo(() => getTrackMetadata(loadedArenaId), [loadedArenaId]);
   const [cameraMode, setCameraMode] = useState<CameraMode>(readInitialCamera);
   const [driverId, setDriverId] = useState<string>(readInitialDriver);
   const [paintByVehicle, setPaintByVehicle] = useState<Record<string, string>>(readInitialPaints);
@@ -205,7 +205,7 @@ export default function App() {
       setLoadProgress((prev) => Math.min(90, prev + 5));
     }, 180);
     return () => window.clearInterval(timer);
-  }, [sceneReady, arenaId]);
+  }, [sceneReady, loadedArenaId]);
 
   useEffect(() => {
     if (!sceneReady || devTools) return;
@@ -226,22 +226,32 @@ export default function App() {
     }
   }, [hintsSeen, telemetry.countdownStep]);
 
-  const handleSelectArena = useCallback((nextArena: ArenaId) => {
-    if (nextArena === arenaId) return;
+  const loadArenaScene = useCallback((nextArena: ArenaId) => {
     setSceneReady(false);
     setLoadProgress(8);
     setActiveArena(nextArena);
-    setArenaId(nextArena);
+    setLoadedArenaId(nextArena);
     setTelemetry(INITIAL_TELEMETRY);
     setProgressT(0.015);
     setDistanceMeters(0.015 * getTrackMetadata(nextArena).totalLengthMeters);
     setScrubTarget(null);
+  }, []);
+
+  const handleSelectArena = useCallback((nextArena: ArenaId) => {
+    if (nextArena === arenaId && (!devTools && screen !== 'viewer' || nextArena === loadedArenaId)) {
+      return;
+    }
+    setArenaId(nextArena);
     try {
       window.localStorage.setItem('aether_circuit_arena_id', nextArena);
     } catch {
       // Ignore storage errors
     }
-  }, [arenaId]);
+    // In Setup/Menu, keep the selection instant and defer heavy 3D scene rebuild until Race starts
+    if (devTools || screen === 'viewer') {
+      loadArenaScene(nextArena);
+    }
+  }, [arenaId, loadedArenaId, devTools, screen, loadArenaScene]);
 
   const handleSelectDriver = useCallback((id: string) => {
     setDriverId(id);
@@ -296,13 +306,19 @@ export default function App() {
     setRankingsOpen(false);
     finishRecordedRef.current = false;
     setResetCounter((c) => c + 1);
+    if (arenaId !== loadedArenaId) {
+      pendingRaceAfterLoad.current = true;
+      setScreen('loading');
+      loadArenaScene(arenaId);
+      return;
+    }
     if (!sceneReady) {
       pendingRaceAfterLoad.current = true;
       setScreen('loading');
       return;
     }
     setScreen('race');
-  }, [sceneReady]);
+  }, [arenaId, loadedArenaId, sceneReady, loadArenaScene]);
 
   const handleQuickRace = useCallback(() => {
     startRace();
@@ -369,8 +385,14 @@ export default function App() {
     pendingRaceAfterLoad.current = true;
     setScreen('loading');
     setPaused(false);
-    handleSelectArena(next);
-  }, [arenaId, handleSelectArena]);
+    setArenaId(next);
+    try {
+      window.localStorage.setItem('aether_circuit_arena_id', next);
+    } catch {
+      // Ignore storage errors
+    }
+    loadArenaScene(next);
+  }, [arenaId, loadArenaScene]);
 
   const handlePause = useCallback(() => {
     if (telemetry.raceFinished) return;
@@ -557,18 +579,21 @@ export default function App() {
   const elevLabel = Math.round(trackMeta.elevationSpanMeters);
   const showViewerChrome = devTools || screen === 'viewer';
 
+  const renderSuspended = !devTools && sceneReady && (screen === 'menu' || screen === 'setup' || rankingsOpen || garageOpen);
+
   return (
     <main className="relative h-screen w-screen overflow-hidden bg-[#090d1e]">
       {viewportMounted && (
         <SkyTrackViewport
-          key={arenaId}
-          arenaId={arenaId}
+          key={loadedArenaId}
+          arenaId={loadedArenaId}
           cameraMode={cameraMode}
           driverId={driverId}
           paintColor={paintByVehicle[driverId]}
           garageOpen={garageOpen}
           raceHeld={raceHeld}
           paused={paused}
+          renderSuspended={renderSuspended}
           isPlaying={isPlaying}
           scrubTarget={scrubTarget}
           touchInputRef={touchInputRef}
@@ -717,7 +742,7 @@ export default function App() {
       {showLoading && (
         <LoadingScreen
           progress={loadProgress}
-          label={sceneReady ? 'Opening the menu' : `Building ${getArenaDisplayName(arenaId)}`}
+          label={sceneReady ? 'Opening the menu' : `Building ${getArenaDisplayName(loadedArenaId)}`}
         />
       )}
 

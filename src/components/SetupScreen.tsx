@@ -1,4 +1,4 @@
-import { memo, useMemo } from 'react';
+import { memo, useEffect, useMemo } from 'react';
 import { Mountain, Route, Shuffle, Warehouse, Zap } from 'lucide-react';
 import type { ArenaId } from '../scene/trackMath';
 import { ARENA_ORDER, getArenaCard } from '../ui/arenaCatalog';
@@ -25,6 +25,14 @@ export const SetupScreen = memo(function SetupScreen({
 }: SetupScreenProps) {
   const activeCard = useMemo(() => getArenaCard(arenaId), [arenaId]);
   const activeStats = useMemo(() => getTrackOutlineData(arenaId).stats, [arenaId]);
+
+  useEffect(() => {
+    for (const id of ARENA_ORDER) {
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = getArenaCard(id).imageUrl;
+    }
+  }, []);
 
   return (
     <div className="menu-stage fixed inset-0 z-40 flex flex-col overflow-hidden px-4 py-4 sm:px-8 sm:py-6 [@media(max-height:460px)]:px-3 [@media(max-height:460px)]:py-2.5">
@@ -60,6 +68,7 @@ export const SetupScreen = memo(function SetupScreen({
               key={activeCard.id}
               src={activeCard.imageUrl}
               alt={`${activeCard.name} circuit preview`}
+              decoding="async"
               referrerPolicy="no-referrer"
               className="h-full w-full object-cover"
             />
@@ -142,17 +151,18 @@ export const SetupScreen = memo(function SetupScreen({
                 type="button"
                 aria-pressed={active}
                 onClick={() => onSelectArena(id)}
-                className={`group relative aspect-[16/10] overflow-hidden rounded-xl border text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300 ${
+                className={`group relative aspect-[16/10] cursor-pointer overflow-hidden rounded-xl border text-left transition-[border-color,box-shadow,transform] duration-100 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300 ${
                   active
-                    ? 'border-cyan-300 ring-2 ring-cyan-300/40'
+                    ? 'border-cyan-300 ring-2 ring-cyan-300/45'
                     : 'border-white/15 hover:border-white/40'
                 }`}
               >
                 <img
                   src={card.imageUrl}
                   alt={card.name}
+                  decoding="async"
                   referrerPolicy="no-referrer"
-                  className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                  className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
                 />
                 <div
                   className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#061024]/10 via-[#061024]/25 to-[#061024]/92"
