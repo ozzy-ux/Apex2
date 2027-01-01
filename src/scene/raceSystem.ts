@@ -165,40 +165,110 @@ export function consumeSelectedPowerUp(inv: PowerUpInventory): PowerUpType | nul
 
 export type AiPersonality = 'brawler' | 'blocker' | 'hunter' | 'apex';
 
+export interface AiStyleProfile {
+  personality: AiPersonality;
+  draftLat: number;
+  draftBlend: number;
+  blockBlend: number;
+  brawlChance: number;
+  retaliateChance: number;
+  cornerSlowScale: number;
+  pickupReach: number;
+  laneWander: number;
+  apexBiasScale: number;
+}
+
 export const AI_KNOCKOFF_LAT_VEL = 6.5; // m/s hard slam threshold that can shove a bot off an open edge
 export const AI_FALL_DURATION = 1.15;
 export const AI_RESPAWN_DROP_DURATION = 0.72;
 
 const PERSONALITY_FALLBACK: readonly AiPersonality[] = ['brawler', 'blocker', 'hunter', 'apex', 'brawler'];
 
+const AI_STYLE_PROFILES: Record<AiPersonality, AiStyleProfile> = {
+  hunter: {
+    personality: 'hunter',
+    draftLat: 5.6,
+    draftBlend: 0.72,
+    blockBlend: 0,
+    brawlChance: 0.05,
+    retaliateChance: 0.72,
+    cornerSlowScale: 0.82,
+    pickupReach: 3.8,
+    laneWander: 1.05,
+    apexBiasScale: 0.42,
+  },
+  blocker: {
+    personality: 'blocker',
+    draftLat: 2.8,
+    draftBlend: 0.28,
+    blockBlend: 0.62,
+    brawlChance: 0.06,
+    retaliateChance: 0.58,
+    cornerSlowScale: 1.0,
+    pickupReach: 3.2,
+    laneWander: 0.62,
+    apexBiasScale: 0.48,
+  },
+  brawler: {
+    personality: 'brawler',
+    draftLat: 3.2,
+    draftBlend: 0.22,
+    blockBlend: 0.18,
+    brawlChance: 0.26,
+    retaliateChance: 0.86,
+    cornerSlowScale: 0.94,
+    pickupReach: 3.3,
+    laneWander: 0.88,
+    apexBiasScale: 0.4,
+  },
+  apex: {
+    personality: 'apex',
+    draftLat: 3.4,
+    draftBlend: 0.34,
+    blockBlend: 0,
+    brawlChance: 0,
+    retaliateChance: 0.38,
+    cornerSlowScale: 1.18,
+    pickupReach: 2.7,
+    laneWander: 0.48,
+    apexBiasScale: 0.64,
+  },
+};
+
 export function getAiPersonality(driverId: string, slotIndex: number): AiPersonality {
   switch (driverId) {
     case 'mini-tractor':
     case 'short-school-bus':
     case 'mini-firetruck':
+    case 'ice-cream-truck':
       return 'brawler';
     case 'police-sedan':
     case 'taxi-sedan':
     case 'mini-ambulance':
+    case 'taco-van':
       return 'blocker';
-    case 'rally-coupe':
     case 'street-kart':
     case 'beach-buggy':
-      return 'hunter';
-    case 'compact-hatch':
     case 'micro-kei':
+    case 'pizza-pickup':
+      return 'hunter';
+    case 'rally-coupe':
+    case 'compact-hatch':
     case 'pink-lowrider':
     case 'surfer-van':
       return 'apex';
-    case 'pizza-pickup':
-      return 'hunter';
-    case 'taco-van':
-      return 'blocker';
-    case 'ice-cream-truck':
-      return 'brawler';
     default:
       return PERSONALITY_FALLBACK[slotIndex % PERSONALITY_FALLBACK.length];
   }
+}
+
+export function getAiStyle(personality: AiPersonality = 'apex'): AiStyleProfile {
+  return AI_STYLE_PROFILES[personality] ?? AI_STYLE_PROFILES.apex;
+}
+
+/** Heavier cars land a harder shove; light cars trade paint without launching the pack. */
+export function getCollisionPunch(attackerMass: number): number {
+  return Math.max(0.78, Math.min(1.4, 0.52 + attackerMass * 0.58));
 }
 
 export interface AiRacerState {
@@ -487,6 +557,7 @@ export function stepAiRacer(
 
   const frame = sampleTrackAt(ai.t);
   const personality: AiPersonality = ai.personality ?? 'apex';
+  const style = getAiStyle(personality);
   const maxLat = Math.max(2.5, frame.width * 0.5 - 1.9);
   const { fallOffLateral } = getLateralBounds(frame.width);
 
@@ -531,7 +602,7 @@ export function stepAiRacer(
           const passSign = roomOutside > 3.2 ? outsideSign : ((-outsideSign) as 1 | -1);
           overtakeTargetLat = Math.max(-maxLat + 1.0, Math.min(maxLat - 1.0, rv.lateral + passSign * 4.4));
         }
-      } else if (ds >= 12 && ds < 34 && absDl < (personality === 'hunter' ? 5.2 : 3.0)) {
+      } else if (ds >= 12 && ds < 34 && absDl < style.draftLat) {
         // 2. Slipstream draft cone (12m..34m ahead — once closer, switch to overtaking!)
         if (ds < draftBestDist) {
           draftBestDist = ds;
@@ -547,7 +618,7 @@ export function stepAiRacer(
 
       // 4. Defensive line (blockers only, player only, close range — never twitch-mirroring other bots!)
       if (
-        personality === 'blocker' &&
+        (personality === 'blocker' || personality === 'brawler') &&
         rv.isPlayer &&
         ds < -4.0 &&
         ds > -18 &&
@@ -563,7 +634,7 @@ export function stepAiRacer(
       // 5. Intentional side-swipe: primarily RETALIATION after being hit, or a rare brawler nudge on straights
       const isRetaliation = ai.lastHitBy === rv.id && (ai.lastHitTimer ?? 0) > 0;
       const canUnprovokedBrawl =
-        personality === 'brawler' && Math.abs(frame.curvature) < 0.006 && rv.isPlayer;
+        style.brawlChance > 0.1 && Math.abs(frame.curvature) < 0.006 && (rv.isPlayer || personality === 'brawler');
       if ((isRetaliation || canUnprovokedBrawl) && Math.abs(ds) < 4.4 && absDl > 1.8 && absDl < 5.2) {
         const swipeDir: -1 | 1 = dl >= 0 ? 1 : -1;
         // Keep generous margin from open edges so bots don't throw themselves off the cliff
@@ -612,7 +683,7 @@ export function stepAiRacer(
   const packGapM = (packLeaderProg - ai.lapProgress) * totalLengthMeters;
   const packCatch = packGapM > 42 ? Math.min(0.055, (packGapM - 42) * 0.00038) : 0;
 
-  const cornerSlowdown = 1 - Math.min(0.09, Math.abs(frame.curvature) * 7.1);
+  const cornerSlowdown = 1 - Math.min(0.12, Math.abs(frame.curvature) * 7.1 * style.cornerSlowScale);
   const draftBonus = ai.drafting ? 0.06 : 0;
   const maxCruiseSpeed = DRIVE_CONSTANTS.MAX_SPEED * handling.maxSpeedScale;
   const maxBoostSpeed = DRIVE_CONSTANTS.BOOST_MAX_SPEED * handling.boostSpeedScale;
@@ -654,18 +725,19 @@ export function stepAiRacer(
     // Steering intelligence: clean apex line -> boost pads -> pickups -> overtake/draft -> soft spacing -> mine dodge
     if (ai.laneTimer <= 0) {
       ai.laneTimer = 2.8 + Math.random() * 1.7;
-      const apexBias = Math.abs(frame.curvature) > 0.005 ? Math.sign(frame.curvature) * (maxLat * 0.52) : 0;
-      ai.targetLateral = apexBias + (Math.random() - 0.5) * (maxLat * 0.38);
+      const apexBias =
+        Math.abs(frame.curvature) > 0.005 ? Math.sign(frame.curvature) * (maxLat * style.apexBiasScale) : 0;
+      ai.targetLateral = apexBias + (Math.random() - 0.5) * (maxLat * 0.38) * style.laneWander;
     }
 
-    // Hunters tuck into slipstream cones from afar to build speed
-    if (personality === 'hunter' && draftTargetLat !== null && draftBestDist >= 12) {
-      ai.targetLateral = ai.targetLateral * 0.4 + draftTargetLat * 0.6;
+    // Slipstream: hunters commit to the cone, other styles only tuck in lightly
+    if (style.draftBlend > 0.05 && draftTargetLat !== null && draftBestDist >= 12) {
+      ai.targetLateral = ai.targetLateral * (1 - style.draftBlend) + draftTargetLat * style.draftBlend;
     }
 
-    // Blockers gently defend the line when the player closes within passing range
-    if (blockTargetLat !== null && personality === 'blocker') {
-      ai.targetLateral = ai.targetLateral * 0.58 + blockTargetLat * 0.42;
+    // Blockers defend the line when the player closes; heavy brawlers lean on the door a little
+    if (blockTargetLat !== null && style.blockBlend > 0.05) {
+      ai.targetLateral = ai.targetLateral * (1 - style.blockBlend) + blockTargetLat * style.blockBlend;
     }
 
     // Target upcoming boost pads only when the car is already close to that lane
@@ -685,7 +757,7 @@ export function stepAiRacer(
     // Collect a pickup only when it is already near the current racing line
     const lookAheadT = 32 / Math.max(1, totalLengthMeters);
     if (ai.inventory.slots.length < MAX_INVENTORY_SLOTS) {
-      const reach = ai.inventory.slots.length === 0 ? 3.4 : 2.4;
+      const reach = ai.inventory.slots.length === 0 ? style.pickupReach : Math.max(2.1, style.pickupReach - 0.9);
       let bestD = Infinity;
       let bestLat: number | null = null;
       for (let i = 0; i < pickups.length; i++) {
@@ -739,7 +811,7 @@ export function stepAiRacer(
       swipeCandidateDir !== 0 &&
       ai.stunTimer <= 0
     ) {
-      const chance = swipeCandidateIsRetaliation ? 0.65 : 0.16;
+      const chance = swipeCandidateIsRetaliation ? style.retaliateChance : style.brawlChance;
       if (Math.random() < chance) {
         ai.swerveDir = swipeCandidateDir;
         ai.swerveTimer = swipeCandidateIsRetaliation ? 0.34 : 0.28;
@@ -978,6 +1050,8 @@ export function chooseAiPowerUpSlot(
 
   const findSlot = (type: PowerUpType): number => slots.indexOf(type);
 
+  const personality: AiPersonality = ai.personality ?? 'apex';
+  const shieldRange = personality === 'apex' ? 54 : personality === 'blocker' ? 48 : 42;
   if (ai.shieldTimer <= 0) {
     const shieldIdx = findSlot('shield');
     if (shieldIdx >= 0) {
@@ -986,7 +1060,7 @@ export function chooseAiPowerUpSlot(
         if (th.ownerId === ai.id) continue;
         if (th.kind !== 'bolt' && th.kind !== 'shunt' && th.kind !== 'shock') continue;
         const dist = trackSpaceDistance(ai.t, ai.lateral, th.t, th.lateral, totalLengthMeters);
-        if (dist < 42) return shieldIdx;
+        if (dist < shieldRange) return shieldIdx;
       }
     }
   }
@@ -1016,24 +1090,33 @@ export function chooseAiPowerUpSlot(
   }
 
   const bargeIdx = findSlot('barge');
+  const bargeRange = personality === 'brawler' ? 11.0 : personality === 'apex' ? 7.4 : 9.0;
   // Barge only a rival that is actually alongside, and not while the opening pack is still shoulder to shoulder
-  if (bargeIdx >= 0 && nearestRivalM < 9.5 && ai.lapProgress > 0.22) return bargeIdx;
+  if (bargeIdx >= 0 && nearestRivalM < bargeRange && ai.lapProgress > 0.22) return bargeIdx;
 
   const behindPlayerM = (playerLapProgress - ai.lapProgress) * totalLengthMeters;
   const nitroIdx = findSlot('nitro');
-  if (nitroIdx >= 0 && (behindPlayerM > 12 || rivalAheadM < 28)) return nitroIdx;
+  const nitroGap = personality === 'hunter' ? 8 : personality === 'apex' ? 22 : 12;
+  const nitroChase = personality === 'hunter' ? 36 : personality === 'apex' ? 18 : 28;
+  if (nitroIdx >= 0 && (behindPlayerM > nitroGap || rivalAheadM < nitroChase)) return nitroIdx;
 
   const boltIdx = findSlot('bolt');
-  if (boltIdx >= 0 && rivalAheadM > 6 && rivalAheadM < 38 && rivalAheadLat < 3.1) return boltIdx;
+  const boltLat = personality === 'apex' ? 2.4 : 3.1;
+  if (boltIdx >= 0 && rivalAheadM > 6 && rivalAheadM < 38 && rivalAheadLat < boltLat) return boltIdx;
 
   const shuntIdx = findSlot('shunt');
-  if (shuntIdx >= 0 && rivalAheadM > 8 && rivalAheadM < 90) return shuntIdx;
+  const shuntMin = personality === 'apex' ? 14 : 8;
+  const shuntMax = personality === 'hunter' ? 100 : personality === 'apex' ? 58 : 90;
+  if (shuntIdx >= 0 && rivalAheadM > shuntMin && rivalAheadM < shuntMax) return shuntIdx;
 
   const mineIdx = findSlot('mine');
-  if (mineIdx >= 0 && rivalBehindM > 5 && rivalBehindM < 26 && rivalBehindLat < 5) return mineIdx;
+  const mineNear = personality === 'blocker' ? 4 : 5;
+  const mineFar = personality === 'blocker' ? 32 : 26;
+  if (mineIdx >= 0 && rivalBehindM > mineNear && rivalBehindM < mineFar && rivalBehindLat < 5) return mineIdx;
 
   const shockIdx = findSlot('shock');
-  if (shockIdx >= 0 && !leading && nearestRivalM < 80) return shockIdx;
+  const shockRange = personality === 'apex' ? 55 : 80;
+  if (shockIdx >= 0 && !leading && nearestRivalM < shockRange) return shockIdx;
 
   return null;
 }

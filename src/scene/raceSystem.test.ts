@@ -9,6 +9,8 @@ import {
   createInitialPickups,
   cycleInventorySlot,
   getAiPersonality,
+  getAiStyle,
+  getCollisionPunch,
   getSlotCharges,
   MAX_INVENTORY_SLOTS,
   POWER_UP_ORDER,
@@ -129,11 +131,17 @@ test('AI personalities assign deterministically and support drafting, blocking, 
   const ais = createAiRacers(roster, 'beach-buggy');
   assert.equal(ais[0].personality, 'brawler');
   assert.equal(ais[1].personality, 'blocker');
-  assert.equal(ais[2].personality, 'hunter');
+  assert.equal(ais[2].personality, 'apex');
   assert.equal(ais[3].personality, 'apex');
 
   // Drafting: hunter tucked behind player gets drafting flag
-  const hunter = ais[2];
+  const hunter = createAiRacers(
+    [
+      { driverId: 'street-kart', name: 'Street Kart', primaryColor: 0xf28c38 },
+      { driverId: 'beach-buggy', name: 'Beach Buggy', primaryColor: 0x35c4b8 },
+    ],
+    'beach-buggy'
+  )[0];
   hunter.t = 0.2;
   hunter.lateral = 1.0;
   hunter.speed = 55;
@@ -292,6 +300,76 @@ test('garage cars keep a fixed racing personality', () => {
   assert.equal(getAiPersonality('surfer-van', 1), 'apex');
   assert.equal(getAiPersonality('taco-van', 2), 'blocker');
   assert.equal(getAiPersonality('ice-cream-truck', 3), 'brawler');
+});
+
+test('every drift car keeps a locked style, and heavy hits land harder than light ones', () => {
+  const ids = [
+    'street-kart',
+    'micro-kei',
+    'beach-buggy',
+    'pizza-pickup',
+    'rally-coupe',
+    'compact-hatch',
+    'pink-lowrider',
+    'surfer-van',
+    'police-sedan',
+    'taxi-sedan',
+    'taco-van',
+    'mini-ambulance',
+    'mini-tractor',
+    'short-school-bus',
+    'mini-firetruck',
+    'ice-cream-truck',
+  ];
+  const seen = new Set(ids.map((id) => getAiPersonality(id, 0)));
+  assert.equal(seen.size, 4, 'the roster should cover hunter, apex, blocker, and brawler');
+  for (const id of ids) {
+    assert.equal(getAiPersonality(id, 3), getAiPersonality(id, 0), `${id} personality should ignore grid slot`);
+  }
+  assert.ok(getAiStyle('hunter').draftBlend > getAiStyle('apex').draftBlend);
+  assert.ok(getAiStyle('apex').cornerSlowScale > getAiStyle('hunter').cornerSlowScale);
+  assert.ok(getAiStyle('brawler').brawlChance > getAiStyle('apex').brawlChance);
+  assert.ok(getCollisionPunch(1.44) > getCollisionPunch(0.8) + 0.25, 'a school bus should shove harder than a street kart');
+});
+
+test('apex racers save nitro for a real gap while hunters spend it to chase', () => {
+  const roster = [
+    { driverId: 'rally-coupe', name: 'Rally Coupe', primaryColor: 0xeaecef },
+    { driverId: 'street-kart', name: 'Street Kart', primaryColor: 0xf28c38 },
+    { driverId: 'compact-hatch', name: 'Compact Hatch', primaryColor: 0x3ba4e6 },
+  ];
+  const ais = createAiRacers(roster, 'compact-hatch');
+  const apex = ais.find((ai) => ai.driverId === 'rally-coupe');
+  const hunter = ais.find((ai) => ai.driverId === 'street-kart');
+  assert.ok(apex && hunter);
+  for (const ai of [apex, hunter]) {
+    ai.t = 0.24;
+    ai.lapProgress = 0.24;
+    ai.inventory = { slots: ['nitro'], selectedIndex: 0 };
+  }
+  const rivalAhead = [
+    {
+      id: 'player',
+      isPlayer: true,
+      t: 0.24 + 24 / TOTAL_LEN,
+      lateral: 0.4,
+      lapProgress: 0.24 + 16 / TOTAL_LEN,
+      speed: 60,
+      shieldTimer: 0,
+      primaryColor: 0x3ba4e6,
+      name: 'Compact Hatch',
+    },
+  ];
+  assert.equal(
+    chooseAiPowerUpSlot(apex, rivalAhead, [], TOTAL_LEN, rivalAhead[0].lapProgress),
+    null,
+    'apex should hold nitro when the gap is still small'
+  );
+  assert.equal(
+    chooseAiPowerUpSlot(hunter, rivalAhead, [], TOTAL_LEN, rivalAhead[0].lapProgress),
+    0,
+    'hunter should nitro to chase a rival ahead'
+  );
 });
 
 test('AI holds a racing line instead of diving across the road for a far pickup', () => {
