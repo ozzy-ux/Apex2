@@ -51,6 +51,7 @@ import {
   AiRacerState,
   BargeWave,
   chooseAiPowerUpSlot,
+  getCollisionPunch,
   consumeSelectedPowerUp,
   createAiRacers,
   createInitialPickups,
@@ -2115,14 +2116,14 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
                 const pitSign = dl >= 0 ? 1 : -1;
                 const pitKick = Math.min(9.5, impulseS * 0.38);
                 if (dirS > 0) {
-                  ai.bumpLatVel = (ai.bumpLatVel ?? 0) + pitSign * pitKick * aiShare;
+                  ai.bumpLatVel = (ai.bumpLatVel ?? 0) + pitSign * pitKick * aiShare * getCollisionPunch(pMass);
                   ai.headingKick = (ai.headingKick ?? 0) - pitSign * Math.min(0.24, impulseS * 0.011);
                   ai.bumpRecoveryTimer = Math.max(ai.bumpRecoveryTimer ?? 0, 0.36);
                   ai.lastHitBy = 'player';
                   ai.lastHitTimer = 2.6;
                   aiEntities[i].bumpRollVel -= pitSign * 3.2 * bumpStrength;
                 } else {
-                  playerBumpLatVel -= pitSign * pitKick * pShare;
+                  playerBumpLatVel -= pitSign * pitKick * pShare * getCollisionPunch(aiMass);
                   playerBumpHeading += pitSign * Math.min(0.16, impulseS * 0.008);
                   playerBumpRollVel += pitSign * 3.2 * bumpStrength;
                   rollSign = -pitSign;
@@ -2153,8 +2154,8 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
 
               // Transfer real lateral knockback velocity + steering stagger, yaw wobble & spring lean/squash
               const slamStrength = Math.min(1, latImpulse / 15);
-              playerBumpLatVel -= dirL * latImpulse * pShare * 0.95;
-              ai.bumpLatVel = (ai.bumpLatVel ?? 0) + dirL * latImpulse * aiShare * 1.28;
+              playerBumpLatVel -= dirL * latImpulse * pShare * 0.95 * getCollisionPunch(aiMass);
+              ai.bumpLatVel = (ai.bumpLatVel ?? 0) + dirL * latImpulse * aiShare * 1.28 * getCollisionPunch(pMass);
               ai.bumpRecoveryTimer = Math.max(ai.bumpRecoveryTimer ?? 0, isLightRub ? 0.14 : 0.28 + Math.min(0.36, latImpulse * 0.022));
               ai.headingKick = (ai.headingKick ?? 0) + dirL * Math.min(0.24, latImpulse * 0.013);
               playerBumpHeading -= dirL * Math.min(0.14, latImpulse * 0.008);
@@ -2260,8 +2261,8 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
                 const bMax = Math.max(2.5, sampleTrackAt(b.t).width * 0.5 - 1.9);
                 ai.lateral = Math.max(-aMax, Math.min(aMax, ai.lateral - dirL2 * (ovL2 + 0.02) * aShare2));
                 b.lateral = Math.max(-bMax, Math.min(bMax, b.lateral + dirL2 * (ovL2 + 0.02) * bShare2));
-                ai.bumpLatVel = (ai.bumpLatVel ?? 0) - dirL2 * 5.2 * aShare2;
-                b.bumpLatVel = (b.bumpLatVel ?? 0) + dirL2 * 5.2 * bShare2;
+                ai.bumpLatVel = (ai.bumpLatVel ?? 0) - dirL2 * 5.2 * aShare2 * getCollisionPunch(bMass);
+                b.bumpLatVel = (b.bumpLatVel ?? 0) + dirL2 * 5.2 * bShare2 * getCollisionPunch(aiMass);
                 ai.bumpRecoveryTimer = Math.max(ai.bumpRecoveryTimer ?? 0, 0.22);
                 b.bumpRecoveryTimer = Math.max(b.bumpRecoveryTimer ?? 0, 0.22);
                 ai.headingKick = (ai.headingKick ?? 0) - dirL2 * 0.09;
