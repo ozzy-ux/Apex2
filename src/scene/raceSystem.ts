@@ -172,15 +172,21 @@ const PERSONALITY_FALLBACK: readonly AiPersonality[] = ['brawler', 'blocker', 'h
 
 export function getAiPersonality(driverId: string, slotIndex: number): AiPersonality {
   switch (driverId) {
-    case 'elephant':
+    case 'mini-tractor':
+    case 'short-school-bus':
+    case 'mini-firetruck':
       return 'brawler';
-    case 'lion':
-    case 'penguin':
+    case 'police-sedan':
+    case 'taxi-sedan':
+    case 'mini-ambulance':
       return 'blocker';
-    case 'fox':
+    case 'rally-coupe':
+    case 'street-kart':
+    case 'beach-buggy':
       return 'hunter';
-    case 'duck':
-    case 'frog':
+    case 'compact-hatch':
+    case 'micro-kei':
+    case 'pink-lowrider':
       return 'apex';
     default:
       return PERSONALITY_FALLBACK[slotIndex % PERSONALITY_FALLBACK.length];

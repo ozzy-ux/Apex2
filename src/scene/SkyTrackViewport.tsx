@@ -576,7 +576,7 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
       });
     };
 
-    // Mount active Drift Vehicle (or Classic Voxel Kart), shield dome, VFX rig, and procedural audio engine
+    // Mount active drift car, shield dome, VFX rig, and procedural audio engine
     const maxAnisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy() || 4);
     let kartRig: ExtendedKartRig = createAnyKartRig(stateRef.current.driverId, {
       paintHex: stateRef.current.paintColor,
@@ -632,7 +632,7 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
     const pickupVisuals = createPickupVisualSet(pickupSpawns);
     scene.add(pickupVisuals.group);
 
-    // Mount 5 AI rival drift vehicles (ordered with the 6 default track racers first, never duplicating player)
+    // Mount 7 AI rival drift cars from the full 16-car roster, never duplicating the player
     const aiRoster = DRIFT_VEHICLES.map((v) => ({
       driverId: v.id,
       name: v.name,

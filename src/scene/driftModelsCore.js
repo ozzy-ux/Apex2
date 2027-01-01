@@ -1664,10 +1664,10 @@ function buildCompactHatch(options) {
   const hlLensGeo = new THREE.CircleGeometry(0.106, 10);
   for (const side of [1, -1]) {
     const housing = new THREE.Mesh(hlHousingGeo, mats.bumperGray);
-    housing.position.set(side * 0.51, 0.48, 1.43);
+    housing.position.set(side * 0.51, 0.56, 1.43);
     lightsGroup.add(housing);
     const lens = new THREE.Mesh(hlLensGeo, mats.headlight);
-    lens.position.set(side * 0.51, 0.48, 1.458);
+    lens.position.set(side * 0.51, 0.56, 1.458);
     lightsGroup.add(lens);
   }
   const markerGeo = new THREE.CircleGeometry(0.036, 6);
@@ -2005,9 +2005,9 @@ function buildIceCreamTruck(options) {
     flatShading: true
   });
   const glass = new THREE.MeshStandardMaterial({
-    color: new THREE.Color("#7f94d8"),
-    roughness: 0.22,
-    metalness: 0.14,
+    color: new THREE.Color("#2c457c"),
+    roughness: 0.18,
+    metalness: 0.28,
     flatShading: true,
     polygonOffset: true,
     polygonOffsetFactor: -2,
@@ -2165,8 +2165,8 @@ function buildIceCreamTruck(options) {
   const roofTopY = 1.56;
   const beltMintTopY = 0.51;
   const stripeTopY = 0.6;
-  const hoodRearY = 0.85;
-  const hoodFrontY = 0.76;
+  const hoodRearY = 0.84;
+  const hoodFrontY = 0.66;
   const underY = 0.17;
   const frontAxleZ = 0.96;
   const rearAxleZ = -1.04;
@@ -2311,7 +2311,7 @@ function buildIceCreamTruck(options) {
     width: 0.19,
     topFlat: 0.34,
     bottomY: underY - wheelGroundY,
-    segments: 3
+    segments: 8
   });
   for (const [z, side, name] of [
     [frontAxleZ, 1, "fender_fl"],
@@ -2520,7 +2520,7 @@ function buildIceCreamTruck(options) {
   bumpersGroup.add(frontBumper);
   for (const side of [1, -1]) {
     const fBumperette = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.165, 0.085), bumperMat);
-    fBumperette.position.set(side * 0.42, 0.255, frontZ + 0.095);
+    fBumperette.position.set(side * 0.42, 0.22, frontZ + 0.095);
     bumpersGroup.add(fBumperette);
     const rBumperette = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.155, 0.08), bumperMat);
     rBumperette.position.set(side * 0.42, 0.255, rearZ - 0.082);
@@ -2555,10 +2555,10 @@ function buildIceCreamTruck(options) {
   const markerGeo = new THREE.PlaneGeometry(0.09, 0.058);
   for (const side of [1, -1]) {
     const bezel = new THREE.Mesh(hlBezelGeo, silverTrim);
-    bezel.position.set(side * 0.48, 0.46, frontZ + 0.016);
+    bezel.position.set(side * 0.48, 0.53, frontZ + 0.028);
     lightsGroup.add(bezel);
     const lens = new THREE.Mesh(hlLensGeo, headlightMat);
-    lens.position.set(side * 0.48, 0.46, frontZ + 0.034);
+    lens.position.set(side * 0.48, 0.53, frontZ + 0.048);
     lightsGroup.add(lens);
     const tlFrame = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.11), darkSeam);
     tlFrame.rotation.y = Math.PI;
@@ -2932,9 +2932,9 @@ function buildMicroKei(options) {
     flatShading: true
   });
   const glass = new THREE.MeshStandardMaterial({
-    color: new THREE.Color("#6474c4"),
-    roughness: 0.26,
-    metalness: 0.14,
+    color: new THREE.Color("#2c457c"),
+    roughness: 0.18,
+    metalness: 0.28,
     flatShading: true
   });
   const trimCharcoal = new THREE.MeshStandardMaterial({
@@ -3062,8 +3062,9 @@ function buildMicroKei(options) {
     [-1.18, 0.8],
     // cute stubby trunk deck!
     [0.48, 0.8],
-    [1.18, 0.7],
-    [1.26, 0.62],
+    [1.08, 0.72],
+    [1.24, 0.54],
+    [1.28, 0.42],
     [1.26, 0.29],
     [1.2, 0.24],
     // Front wheel well cutout (center z=0.78, y=0.33)
@@ -3094,14 +3095,14 @@ function buildMicroKei(options) {
     new THREE.BoxGeometry(0.86, 0.022, 0.56),
     bodyPaint
   );
-  hoodCrease.position.set(0, 0.748, 0.82);
-  hoodCrease.rotation.x = 0.14;
+  hoodCrease.position.set(0, 0.70, 0.86);
+  hoodCrease.rotation.x = 0.22;
   lowerBodyGroup.add(hoodCrease);
   const innerCore = new THREE.Mesh(
-    new THREE.BoxGeometry(1.1, 0.46, 2.34),
+    new THREE.BoxGeometry(1.02, 0.28, 2.2),
     wheelWell
   );
-  innerCore.position.set(0, 0.47, 0.01);
+  innerCore.position.set(0, 0.32, 0.01);
   lowerBodyGroup.add(innerCore);
   const sillGeo = new THREE.BoxGeometry(0.08, 0.065, 0.88);
   for (const side of [1, -1]) {
@@ -3127,7 +3128,7 @@ function buildMicroKei(options) {
     topFlat: 0.4,
     bottomY: -0.075,
     width: 0.14,
-    segments: 4
+    segments: 8
   });
   const rearFenderGeo = createWidebodyFenderGeometry({
     innerRadius: 0.365,
@@ -3135,7 +3136,7 @@ function buildMicroKei(options) {
     topFlat: 0.42,
     bottomY: -0.075,
     width: 0.165,
-    segments: 4
+    segments: 8
   });
   const fL = new THREE.Mesh(frontFenderGeo, bodyPaint);
   fL.position.set(bodyHalfW - 0.01, wheelR, frontAxleZ);
@@ -3357,10 +3358,10 @@ function buildMicroKei(options) {
   const hlLensGeo = new THREE.CircleGeometry(0.112, 10);
   for (const side of [1, -1]) {
     const bezel = new THREE.Mesh(hlBezelGeo, trimCharcoal);
-    bezel.position.set(side * 0.51, 0.51, 1.26);
+    bezel.position.set(side * 0.51, 0.57, 1.275);
     lightsGroup.add(bezel);
     const lens = new THREE.Mesh(hlLensGeo, headlight);
-    lens.position.set(side * 0.51, 0.51, 1.288);
+    lens.position.set(side * 0.51, 0.57, 1.305);
     lightsGroup.add(lens);
   }
   const tlBezelGeo = new THREE.BoxGeometry(0.28, 0.13, 0.036);
@@ -3685,9 +3686,9 @@ function buildMiniAmbulance(options) {
     polygonOffsetUnits: -2
   });
   const glass = new THREE.MeshStandardMaterial({
-    color: new THREE.Color("#8096dc"),
-    roughness: 0.22,
-    metalness: 0.14,
+    color: new THREE.Color("#2c457c"),
+    roughness: 0.18,
+    metalness: 0.28,
     flatShading: true,
     polygonOffset: true,
     polygonOffsetFactor: -2,
@@ -3841,8 +3842,8 @@ function buildMiniAmbulance(options) {
   const cabFrontTopZ = 0.54;
   const underY = 0.16;
   const beltY = 0.68;
-  const hoodRearY = 0.76;
-  const hoodFrontY = 0.68;
+  const hoodRearY = 0.74;
+  const hoodFrontY = 0.58;
   const cabRoofY = 1.43;
   const boxTopY = 1.56;
   const frontAxleZ = 0.98;
@@ -3982,7 +3983,7 @@ function buildMiniAmbulance(options) {
     width: 0.19,
     topFlat: 0.34,
     bottomY: underY - wheelGroundY,
-    segments: 3
+    segments: 8
   });
   for (const [z, side, name] of [
     [frontAxleZ, 1, "fender_fl"],
@@ -4152,7 +4153,7 @@ function buildMiniAmbulance(options) {
   bumpersGroup.add(rearBumper);
   for (const side of [1, -1]) {
     const fBumperette = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.165, 0.085), bumperMat);
-    fBumperette.position.set(side * 0.42, 0.245, frontZ + 0.095);
+    fBumperette.position.set(side * 0.42, 0.21, frontZ + 0.095);
     bumpersGroup.add(fBumperette);
     const rBumperette = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.16, 0.085), bumperMat);
     rBumperette.position.set(side * 0.42, 0.245, rearZ - 0.085);
@@ -4181,10 +4182,10 @@ function buildMiniAmbulance(options) {
   const markerGeo = new THREE.CircleGeometry(0.038, 6);
   for (const side of [1, -1]) {
     const bezel = new THREE.Mesh(hlBezelGeo, silverTrim);
-    bezel.position.set(side * 0.49, 0.44, frontZ + 0.016);
+    bezel.position.set(side * 0.49, 0.49, frontZ + 0.028);
     lightsGroup.add(bezel);
     const lens = new THREE.Mesh(hlLensGeo, headlightMat);
-    lens.position.set(side * 0.49, 0.44, frontZ + 0.034);
+    lens.position.set(side * 0.49, 0.49, frontZ + 0.048);
     lightsGroup.add(lens);
     const fMarker = new THREE.Mesh(markerGeo, amberMarkerMat);
     fMarker.rotation.y = side === 1 ? Math.PI / 2 : -Math.PI / 2;
@@ -4533,9 +4534,9 @@ function buildMiniFiretruck(options) {
     polygonOffsetUnits: -1
   });
   const glass = new THREE.MeshStandardMaterial({
-    color: new THREE.Color("#6a7dd2"),
-    roughness: 0.24,
-    metalness: 0.14,
+    color: new THREE.Color("#2c457c"),
+    roughness: 0.18,
+    metalness: 0.28,
     flatShading: true
   });
   const silverMetal = new THREE.MeshStandardMaterial({
@@ -4710,8 +4711,8 @@ function buildMiniFiretruck(options) {
     [-1.62, 0.24],
     [-1.62, beltlineY],
     [0.58, beltlineY],
-    [1.48, 0.6],
-    [1.56, 0.54],
+    [1.42, 0.56],
+    [1.56, 0.46],
     [1.56, 0.23],
     [1.5, 0.18],
     // Front wheel well cutout
@@ -4735,8 +4736,8 @@ function buildMiniFiretruck(options) {
   const hullMesh = new THREE.Mesh(extrudeSideProfileX(hullProfile, bodyWidth), bodyPaint);
   hullMesh.name = "hull_shell";
   lowerBodyGroup.add(hullMesh);
-  const innerCore = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.34, 2.86), wheelWell);
-  innerCore.position.set(0, 0.36, -0.02);
+  const innerCore = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.28, 2.7), wheelWell);
+  innerCore.position.set(0, 0.32, -0.02);
   lowerBodyGroup.add(innerCore);
   const whiteDoorGeo = new THREE.PlaneGeometry(0.92, 0.42);
   for (const side of [1, -1]) {
@@ -4757,7 +4758,7 @@ function buildMiniFiretruck(options) {
     topFlat: 0.405,
     bottomY: -0.11,
     width: 0.155,
-    segments: 3
+    segments: 8
   });
   const fL = new THREE.Mesh(fenderGeo, bodyPaint);
   fL.position.set(bodyHalfW - 0.01, wheelR, frontAxleZ);
@@ -5015,10 +5016,10 @@ function buildMiniFiretruck(options) {
   const hlLensGeo = new THREE.CircleGeometry(0.112, 8);
   for (const side of [1, -1]) {
     const bezel = new THREE.Mesh(hlBezelGeo, darkTrim);
-    bezel.position.set(side * 0.52, 0.44, 1.566);
+    bezel.position.set(side * 0.52, 0.535, 1.566);
     lightsGroup.add(bezel);
     const lens = new THREE.Mesh(hlLensGeo, headlight);
-    lens.position.set(side * 0.52, 0.44, 1.594);
+    lens.position.set(side * 0.52, 0.535, 1.594);
     lens.name = side === 1 ? "headlight_left" : "headlight_right";
     lightsGroup.add(lens);
   }
@@ -5026,7 +5027,7 @@ function buildMiniFiretruck(options) {
   for (const side of [1, -1]) {
     const marker = new THREE.Mesh(markerGeo, amberMarker);
     marker.rotation.y = side === 1 ? Math.PI / 2 : -Math.PI / 2;
-    marker.position.set(side * (bodyHalfW + 8e-3), 0.37, 1.495);
+    marker.position.set(side * (bodyHalfW + 8e-3), 0.46, 1.495);
     lightsGroup.add(marker);
   }
   const tlBezelGeo = new THREE.BoxGeometry(0.13, 0.24, 0.026);
@@ -5328,9 +5329,9 @@ function buildMiniTractor(options) {
     flatShading: true
   });
   const glass = new THREE.MeshStandardMaterial({
-    color: new THREE.Color("#7f95dc"),
-    roughness: 0.2,
-    metalness: 0.14,
+    color: new THREE.Color("#2c457c"),
+    roughness: 0.18,
+    metalness: 0.28,
     flatShading: true,
     polygonOffset: true,
     polygonOffsetFactor: -2,
@@ -5481,8 +5482,8 @@ function buildMiniTractor(options) {
     [
       [0.14, 0.62],
       [1.04, 0.62],
-      [1.04, 0.89],
-      [0.86, 1],
+      [1.04, 0.86],
+      [0.82, 0.98],
       [0.14, 1.06]
     ],
     0.72
@@ -5493,12 +5494,12 @@ function buildMiniTractor(options) {
   const stripeGeo = extrudeSideProfileX(
     [
       [0.14, 0.99],
-      [0.86, 0.94],
-      [1.052, 0.84],
+      [0.82, 0.92],
+      [1.052, 0.80],
       [1.052, 0.64],
       [1.02, 0.64],
-      [1.02, 0.9],
-      [0.86, 1.008],
+      [1.02, 0.86],
+      [0.82, 0.988],
       [0.14, 1.068]
     ],
     0.28
@@ -5515,7 +5516,7 @@ function buildMiniTractor(options) {
   const cabHalfW0 = 0.52;
   const cabHalfW1 = 0.44;
   const cabZF0 = 0.22;
-  const cabZF1 = 0.12;
+  const cabZF1 = -0.02;
   const cabZR0 = -0.82;
   const cabZR1 = -0.74;
   const cabGeo = new THREE.BufferGeometry();
@@ -5607,7 +5608,7 @@ function buildMiniTractor(options) {
         glass
       );
     };
-    cabGroup.add(makeSidePane(0.36, 0.93, 0.1, -0.34, 0.04, -0.34));
+    cabGroup.add(makeSidePane(0.36, 0.93, 0.08, -0.34, -0.06, -0.34));
     cabGroup.add(makeSidePane(0.36, 0.93, -0.42, -0.71, -0.42, -0.66));
     const handle = new THREE.Mesh(doorHandleGeo, chromeMat);
     handle.position.set(side * (cabHalfW0 + 5e-3), 0.94, -0.14);
@@ -6176,9 +6177,9 @@ function buildPinkLowrider(options) {
     flatShading: true
   });
   const glass = new THREE.MeshStandardMaterial({
-    color: new THREE.Color("#6a7dd2"),
-    roughness: 0.24,
-    metalness: 0.15,
+    color: new THREE.Color("#2c457c"),
+    roughness: 0.18,
+    metalness: 0.28,
     flatShading: true
   });
   const chrome = new THREE.MeshStandardMaterial({
@@ -6310,9 +6311,9 @@ function buildPinkLowrider(options) {
     [-1.58, 0.61],
     // Long low beltline
     [0.54, 0.62],
-    // Long flat sleek hood sloping gently down to classic brow
-    [1.58, 0.56],
-    [1.66, 0.5],
+    // Long hood sloping down to a lower brow
+    [1.52, 0.54],
+    [1.66, 0.44],
     [1.66, 0.2],
     [1.6, 0.14],
     // Front wheel well cutout
@@ -6344,8 +6345,8 @@ function buildPinkLowrider(options) {
   trunkRib.position.set(0, 0.598, -1.26);
   trunkRib.rotation.x = -0.025;
   lowerBodyGroup.add(trunkRib);
-  const innerCore = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.3, 2.94), wheelWell);
-  innerCore.position.set(0, 0.31, 0.01);
+  const innerCore = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.26, 2.8), wheelWell);
+  innerCore.position.set(0, 0.29, 0.01);
   lowerBodyGroup.add(innerCore);
   const floralGeo = new THREE.PlaneGeometry(1.42, 0.21);
   const qTrimGeo = new THREE.PlaneGeometry(0.28, 0.045);
@@ -6374,7 +6375,7 @@ function buildPinkLowrider(options) {
     topFlat: 0.37,
     bottomY: -0.105,
     width: 0.145,
-    segments: 4
+    segments: 8
   });
   const fL = new THREE.Mesh(fenderGeo, bodyPaint);
   fL.position.set(bodyHalfW - 0.01, wheelR, frontAxleZ);
@@ -6556,16 +6557,16 @@ function buildPinkLowrider(options) {
   for (const side of [1, -1]) {
     const cx = side * 0.56;
     const housing = new THREE.Mesh(quadBezelGeo, chrome);
-    housing.position.set(cx, 0.39, 1.662);
+    housing.position.set(cx, 0.455, 1.662);
     lightsGroup.add(housing);
     const innerX = cx - side * 0.082;
     const outerX = cx + side * 0.082;
     const innerLens = new THREE.Mesh(hlLensGeo, headlight);
-    innerLens.position.set(innerX, 0.39, 1.682);
+    innerLens.position.set(innerX, 0.455, 1.682);
     innerLens.name = side === 1 ? "headlight_inner_left" : "headlight_inner_right";
     lightsGroup.add(innerLens);
     const outerLens = new THREE.Mesh(hlLensGeo, headlight);
-    outerLens.position.set(outerX, 0.39, 1.682);
+    outerLens.position.set(outerX, 0.455, 1.682);
     outerLens.name = side === 1 ? "headlight_outer_left" : "headlight_outer_right";
     lightsGroup.add(outerLens);
   }
@@ -6953,9 +6954,9 @@ function buildPizzaPickup(options) {
     flatShading: true
   });
   const glass = new THREE.MeshStandardMaterial({
-    color: new THREE.Color("#6a7dd2"),
-    roughness: 0.25,
-    metalness: 0.14,
+    color: new THREE.Color("#2c457c"),
+    roughness: 0.18,
+    metalness: 0.28,
     flatShading: true
   });
   const bumperGray = new THREE.MeshStandardMaterial({
@@ -7142,8 +7143,8 @@ function buildPizzaPickup(options) {
     [bedFrontZ, 0.16],
     [bedFrontZ, beltlineY],
     [0.54, beltlineY],
-    [1.43, 0.59],
-    [1.5, 0.53],
+    [1.38, 0.56],
+    [1.5, 0.46],
     [1.5, 0.21],
     [1.44, 0.16],
     // Front wheel well cutout
@@ -7220,7 +7221,7 @@ function buildPizzaPickup(options) {
     topFlat: 0.39,
     bottomY: -0.105,
     width: 0.15,
-    segments: 3
+    segments: 8
   });
   const fL = new THREE.Mesh(fenderGeo, bodyPaint);
   fL.position.set(bodyHalfW - 0.01, wheelR, frontAxleZ);
@@ -7434,10 +7435,10 @@ function buildPizzaPickup(options) {
   const hlLensGeo = new THREE.CircleGeometry(0.11, 8);
   for (const side of [1, -1]) {
     const bezel = new THREE.Mesh(hlBezelGeo, darkTrim);
-    bezel.position.set(side * 0.5, 0.43, 1.506);
+    bezel.position.set(side * 0.5, 0.525, 1.506);
     lightsGroup.add(bezel);
     const lens = new THREE.Mesh(hlLensGeo, headlight);
-    lens.position.set(side * 0.5, 0.43, 1.534);
+    lens.position.set(side * 0.5, 0.525, 1.534);
     lens.name = side === 1 ? "headlight_left" : "headlight_right";
     lightsGroup.add(lens);
   }
@@ -7445,7 +7446,7 @@ function buildPizzaPickup(options) {
   for (const side of [1, -1]) {
     const marker = new THREE.Mesh(markerGeo, amberMarker);
     marker.rotation.y = side === 1 ? Math.PI / 2 : -Math.PI / 2;
-    marker.position.set(side * (bodyHalfW + 8e-3), 0.365, 1.445);
+    marker.position.set(side * (bodyHalfW + 8e-3), 0.46, 1.445);
     lightsGroup.add(marker);
   }
   const tlBezelGeo = new THREE.BoxGeometry(0.24, 0.17, 0.026);
@@ -8304,10 +8305,10 @@ function buildPoliceSedan(options) {
   const hlLensGeo = new THREE.CircleGeometry(0.106, 8);
   for (const side of [1, -1]) {
     const bezel = new THREE.Mesh(hlBezelGeo, darkTrim);
-    bezel.position.set(side * 0.51, 0.4, 1.528);
+    bezel.position.set(side * 0.51, 0.495, 1.528);
     lightsGroup.add(bezel);
     const lens = new THREE.Mesh(hlLensGeo, headlight);
-    lens.position.set(side * 0.51, 0.4, 1.555);
+    lens.position.set(side * 0.51, 0.495, 1.555);
     lens.name = side === 1 ? "headlight_left" : "headlight_right";
     lightsGroup.add(lens);
   }
@@ -8750,9 +8751,10 @@ function buildRallyCoupe(options) {
     [-1.38, 0.66],
     [-1.2, 0.78],
     [0.48, 0.76],
-    [1.12, 0.6],
-    [1.34, 0.46],
-    [1.36, 0.24],
+    [1.08, 0.7],
+    [1.28, 0.64],
+    [1.38, 0.6],
+    [1.38, 0.26],
     [1.28, 0.18],
     // Front wheel well cutout
     [1.2, 0.18],
@@ -8776,8 +8778,8 @@ function buildRallyCoupe(options) {
   hullMesh.name = "hull_shell";
   lowerBodyGroup.add(hullMesh);
   const hoodDome = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.026, 0.62), bodyPaint);
-  hoodDome.position.set(0, 0.66, 0.9);
-  hoodDome.rotation.x = 0.28;
+  hoodDome.position.set(0, 0.7, 0.92);
+  hoodDome.rotation.x = 0.16;
   lowerBodyGroup.add(hoodDome);
   const innerCore = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.28, 2.2), wheelWell);
   innerCore.position.set(0, 0.3, 0);
@@ -9031,8 +9033,8 @@ function buildRallyCoupe(options) {
   const frontPlate = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.1, 0.025), rimMat);
   frontPlate.position.set(0, 0.295, 1.43);
   bumpersGroup.add(frontPlate);
-  const grilleBar = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.145, 0.025), darkTrim);
-  grilleBar.position.set(0, 0.4, 1.344);
+  const grilleBar = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.062, 0.025), darkTrim);
+  grilleBar.position.set(0, 0.342, 1.392);
   bumpersGroup.add(grilleBar);
   const rearBumper = new THREE.Mesh(new THREE.BoxGeometry(1.54, 0.085, 0.11), bumperGray);
   rearBumper.position.set(0, 0.295, -1.39);
@@ -9055,10 +9057,10 @@ function buildRallyCoupe(options) {
   const mainLensGeo = new THREE.CircleGeometry(0.096, 8);
   for (const side of [1, -1]) {
     const bezel = new THREE.Mesh(mainBezelGeo, darkTrim);
-    bezel.position.set(side * 0.53, 0.42, 1.352);
+    bezel.position.set(side * 0.53, 0.555, 1.392);
     lightsGroup.add(bezel);
     const lens = new THREE.Mesh(mainLensGeo, headlight);
-    lens.position.set(side * 0.53, 0.42, 1.382);
+    lens.position.set(side * 0.53, 0.555, 1.422);
     lens.name = side === 1 ? "headlight_outer_left" : "headlight_outer_right";
     lightsGroup.add(lens);
   }
@@ -9066,17 +9068,17 @@ function buildRallyCoupe(options) {
   const fogLensGeo = new THREE.CircleGeometry(0.077, 8);
   for (const fx of [-0.24, 0, 0.24]) {
     const pod = new THREE.Mesh(fogPodGeo, bumperGray);
-    pod.position.set(fx, 0.4, 1.38);
+    pod.position.set(fx, 0.548, 1.405);
     lightsGroup.add(pod);
     const lens = new THREE.Mesh(fogLensGeo, headlight);
-    lens.position.set(fx, 0.4, 1.43);
+    lens.position.set(fx, 0.548, 1.455);
     lens.name = fx === 0 ? "rally_fog_center" : fx > 0 ? "rally_fog_left" : "rally_fog_right";
     lightsGroup.add(lens);
   }
   const markerGeo = new THREE.BoxGeometry(0.024, 0.048, 0.062);
   for (const side of [1, -1]) {
     const m = new THREE.Mesh(markerGeo, amberMarker);
-    m.position.set(side * (bodyHalfW + 6e-3), 0.45, 1.255);
+    m.position.set(side * (bodyHalfW + 6e-3), 0.55, 1.255);
     lightsGroup.add(m);
   }
   const tlBezelGeo = new THREE.BoxGeometry(0.28, 0.12, 0.028);
@@ -9424,9 +9426,9 @@ function buildShortSchoolBus(options) {
     flatShading: true
   });
   const glass = new THREE.MeshStandardMaterial({
-    color: new THREE.Color("#6a7dd2"),
-    roughness: 0.24,
-    metalness: 0.14,
+    color: new THREE.Color("#2c457c"),
+    roughness: 0.18,
+    metalness: 0.28,
     flatShading: true
   });
   const bumperSteel = new THREE.MeshStandardMaterial({
@@ -9578,8 +9580,8 @@ function buildShortSchoolBus(options) {
     [-1.62, 0.24],
     [-1.62, beltlineY],
     [0.64, beltlineY],
-    [1.52, 0.66],
-    [1.58, 0.6],
+    [1.46, 0.62],
+    [1.58, 0.52],
     [1.58, 0.23],
     [1.52, 0.18],
     // Front wheel well cutout
@@ -9608,8 +9610,8 @@ function buildShortSchoolBus(options) {
       [
         [0.6, 0.6],
         [0.6, 0.89],
-        [1.5, 0.78],
-        [1.58, 0.72],
+        [1.46, 0.74],
+        [1.58, 0.64],
         [1.58, 0.3]
       ],
       0.92
@@ -9618,8 +9620,8 @@ function buildShortSchoolBus(options) {
   );
   raisedHood.name = "raised_hood";
   lowerBodyGroup.add(raisedHood);
-  const innerCore = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.36, 2.86), wheelWell);
-  innerCore.position.set(0, 0.37, -0.02);
+  const innerCore = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.28, 2.7), wheelWell);
+  innerCore.position.set(0, 0.32, -0.02);
   lowerBodyGroup.add(innerCore);
   const sideRailGeo = new THREE.PlaneGeometry(2.26, 0.25);
   for (const side of [1, -1]) {
@@ -9644,7 +9646,7 @@ function buildShortSchoolBus(options) {
     topFlat: 0.42,
     bottomY: -0.115,
     width: 0.16,
-    segments: 3
+    segments: 8
   });
   const fL = new THREE.Mesh(fenderGeo, bodyPaint);
   fL.position.set(bodyHalfW - 0.01, wheelR, frontAxleZ);
@@ -9671,7 +9673,7 @@ function buildShortSchoolBus(options) {
   const cabHalfW0 = 0.78;
   const cabHalfW1 = 0.72;
   const cabFrontZ0 = 0.66;
-  const cabFrontZ1 = 0.5;
+  const cabFrontZ1 = 0.36;
   const cabRearZ0 = -1.62;
   const cabRearZ1 = -1.56;
   const cabinMesh = new THREE.Mesh(
@@ -9855,10 +9857,10 @@ function buildShortSchoolBus(options) {
   const hlLensGeo = new THREE.CircleGeometry(0.118, 8);
   for (const side of [1, -1]) {
     const bezel = new THREE.Mesh(hlBezelGeo, darkTrim);
-    bezel.position.set(side * 0.59, 0.485, 1.586);
+    bezel.position.set(side * 0.59, 0.54, 1.586);
     lightsGroup.add(bezel);
     const lens = new THREE.Mesh(hlLensGeo, headlight);
-    lens.position.set(side * 0.59, 0.485, 1.614);
+    lens.position.set(side * 0.59, 0.54, 1.614);
     lens.name = side === 1 ? "headlight_left" : "headlight_right";
     lightsGroup.add(lens);
   }
@@ -9866,16 +9868,16 @@ function buildShortSchoolBus(options) {
   const warnGeo = new THREE.CircleGeometry(0.054, 7);
   for (const side of [1, -1]) {
     const fPod = new THREE.Mesh(podGeo, darkTrim);
-    fPod.position.set(side * 0.48, 1.44, 0.515);
-    fPod.rotation.x = -0.19;
+    fPod.position.set(side * 0.48, 1.44, 0.375);
+    fPod.rotation.x = -0.36;
     lightsGroup.add(fPod);
     const fOuter = new THREE.Mesh(warnGeo, redLight);
-    fOuter.position.set(side * 0.555, 1.44, 0.538);
-    fOuter.rotation.x = -0.19;
+    fOuter.position.set(side * 0.555, 1.44, 0.398);
+    fOuter.rotation.x = -0.36;
     lightsGroup.add(fOuter);
     const fInner = new THREE.Mesh(warnGeo, amberMarker);
-    fInner.position.set(side * 0.405, 1.44, 0.538);
-    fInner.rotation.x = -0.19;
+    fInner.position.set(side * 0.405, 1.44, 0.398);
+    fInner.rotation.x = -0.36;
     lightsGroup.add(fInner);
     const rPod = new THREE.Mesh(podGeo, darkTrim);
     rPod.position.set(side * 0.48, 1.44, -1.568);
@@ -9892,7 +9894,7 @@ function buildShortSchoolBus(options) {
   const dotGeo = new THREE.CircleGeometry(0.036, 6);
   for (const dx of [-0.15, 0, 0.15]) {
     const fDot = new THREE.Mesh(dotGeo, amberMarker);
-    fDot.position.set(dx, 1.665, 0.395);
+    fDot.position.set(dx, 1.665, 0.255);
     fDot.rotation.x = -0.78;
     lightsGroup.add(fDot);
     const rDot = new THREE.Mesh(dotGeo, redLight);
@@ -10469,10 +10471,10 @@ function buildStreetKart(options) {
     sq.name = side === 1 ? "hood_light_left" : "hood_light_right";
     lightsGroup.add(sq);
     const bezel = new THREE.Mesh(fogBezelGeo, darkTrim);
-    bezel.position.set(side * 0.42, 0.26, 1.21);
+    bezel.position.set(side * 0.42, 0.32, 1.22);
     lightsGroup.add(bezel);
     const fog = new THREE.Mesh(fogLensGeo, headlight);
-    fog.position.set(side * 0.42, 0.26, 1.236);
+    fog.position.set(side * 0.42, 0.32, 1.246);
     lightsGroup.add(fog);
   }
   const tlBezelGeo = new THREE.BoxGeometry(0.26, 0.11, 0.032);
@@ -10767,9 +10769,9 @@ function buildSurferVan(options) {
     flatShading: true
   });
   const glass = new THREE.MeshStandardMaterial({
-    color: new THREE.Color("#6a7dd2"),
-    roughness: 0.24,
-    metalness: 0.14,
+    color: new THREE.Color("#2c457c"),
+    roughness: 0.18,
+    metalness: 0.28,
     flatShading: true
   });
   const bumperGray = new THREE.MeshStandardMaterial({
@@ -10919,8 +10921,10 @@ function buildSurferVan(options) {
     [-1.4, 0.16],
     [-1.46, 0.22],
     [-1.46, beltlineY],
-    [1.46, beltlineY],
-    [1.46, 0.21],
+    [1.16, beltlineY],
+    [1.42, 0.56],
+    [1.48, 0.46],
+    [1.48, 0.21],
     [1.4, 0.16],
     // Front wheel well cutout
     [1.24, 0.16],
@@ -10943,8 +10947,8 @@ function buildSurferVan(options) {
   const hullMesh = new THREE.Mesh(extrudeSideProfileX(hullProfile, bodyWidth), bodyPaint);
   hullMesh.name = "hull_shell";
   lowerBodyGroup.add(hullMesh);
-  const innerCore = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.34, 2.66), wheelWell);
-  innerCore.position.set(0, 0.35, -0.01);
+  const innerCore = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.28, 2.5), wheelWell);
+  innerCore.position.set(0, 0.31, -0.01);
   lowerBodyGroup.add(innerCore);
   const vShape = new THREE.Shape();
   vShape.moveTo(-0.72, beltlineY);
@@ -10955,7 +10959,7 @@ function buildSurferVan(options) {
   vShape.lineTo(-0.72, beltlineY - 0.04);
   vShape.closePath();
   const vChevron = new THREE.Mesh(new THREE.ShapeGeometry(vShape), vChevronMat);
-  vChevron.position.set(0, 0, 1.465);
+  vChevron.position.set(0, 0, 1.485);
   vChevron.name = "front_v_chevron";
   lowerBodyGroup.add(vChevron);
   const ventPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.24), ventMat);
@@ -10974,7 +10978,7 @@ function buildSurferVan(options) {
     topFlat: 0.38,
     bottomY: -0.105,
     width: 0.145,
-    segments: 3
+    segments: 8
   });
   const fL = new THREE.Mesh(fenderGeo, bodyPaint);
   fL.position.set(bodyHalfW - 0.01, wheelR, frontAxleZ);
@@ -11242,10 +11246,10 @@ function buildSurferVan(options) {
   const hlLensGeo = new THREE.CircleGeometry(0.11, 8);
   for (const side of [1, -1]) {
     const bezel = new THREE.Mesh(hlBezelGeo, bumperGray);
-    bezel.position.set(side * 0.5, 0.44, 1.466);
+    bezel.position.set(side * 0.5, 0.535, 1.486);
     lightsGroup.add(bezel);
     const lens = new THREE.Mesh(hlLensGeo, headlight);
-    lens.position.set(side * 0.5, 0.44, 1.494);
+    lens.position.set(side * 0.5, 0.535, 1.514);
     lens.name = side === 1 ? "headlight_left" : "headlight_right";
     lightsGroup.add(lens);
   }
@@ -11643,9 +11647,9 @@ function buildTacoVan(options) {
     flatShading: true
   });
   const glass = new THREE.MeshStandardMaterial({
-    color: new THREE.Color("#6a7dd2"),
-    roughness: 0.24,
-    metalness: 0.14,
+    color: new THREE.Color("#2c457c"),
+    roughness: 0.18,
+    metalness: 0.28,
     flatShading: true
   });
   const bumperGray = new THREE.MeshStandardMaterial({
@@ -11839,8 +11843,8 @@ function buildTacoVan(options) {
     [-1.48, 0.22],
     [-1.48, beltlineY],
     [0.54, beltlineY],
-    [1.43, 0.59],
-    [1.5, 0.53],
+    [1.38, 0.56],
+    [1.5, 0.46],
     [1.5, 0.21],
     [1.44, 0.16],
     // Front wheel well cutout
@@ -11864,8 +11868,8 @@ function buildTacoVan(options) {
   const hullMesh = new THREE.Mesh(extrudeSideProfileX(hullProfile, bodyWidth), bodyPaint);
   hullMesh.name = "hull_shell";
   lowerBodyGroup.add(hullMesh);
-  const innerCore = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.34, 2.66), wheelWell);
-  innerCore.position.set(0, 0.35, 0.01);
+  const innerCore = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.28, 2.5), wheelWell);
+  innerCore.position.set(0, 0.31, 0.01);
   lowerBodyGroup.add(innerCore);
   const doorStripeGeo = new THREE.PlaneGeometry(1.22, 0.24);
   const qStripeGeo = new THREE.PlaneGeometry(0.24, 0.24);
@@ -11897,7 +11901,7 @@ function buildTacoVan(options) {
     topFlat: 0.39,
     bottomY: -0.105,
     width: 0.148,
-    segments: 3
+    segments: 8
   });
   const fL = new THREE.Mesh(fenderGeo, bodyPaint);
   fL.position.set(bodyHalfW - 0.01, wheelR, frontAxleZ);
@@ -12196,10 +12200,10 @@ function buildTacoVan(options) {
   const hlLensGeo = new THREE.CircleGeometry(0.11, 8);
   for (const side of [1, -1]) {
     const bezel = new THREE.Mesh(hlBezelGeo, darkTrim);
-    bezel.position.set(side * 0.5, 0.43, 1.506);
+    bezel.position.set(side * 0.5, 0.525, 1.506);
     lightsGroup.add(bezel);
     const lens = new THREE.Mesh(hlLensGeo, headlight);
-    lens.position.set(side * 0.5, 0.43, 1.534);
+    lens.position.set(side * 0.5, 0.525, 1.534);
     lens.name = side === 1 ? "headlight_left" : "headlight_right";
     lightsGroup.add(lens);
   }
@@ -12207,7 +12211,7 @@ function buildTacoVan(options) {
   for (const side of [1, -1]) {
     const marker = new THREE.Mesh(markerGeo, amberMarker);
     marker.rotation.y = side === 1 ? Math.PI / 2 : -Math.PI / 2;
-    marker.position.set(side * (bodyHalfW + 8e-3), 0.365, 1.445);
+    marker.position.set(side * (bodyHalfW + 8e-3), 0.46, 1.445);
     lightsGroup.add(marker);
   }
   const tlBezelGeo = new THREE.BoxGeometry(0.14, 0.24, 0.026);
@@ -12806,8 +12810,8 @@ function buildTaxiSedan(options) {
     skirt.position.set(side * (bodyHalfW + 0.015), 0.195, 0);
     lowerBodyGroup.add(skirt);
   }
-  const innerCore = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.34, 2.66), wheelWell);
-  innerCore.position.set(0, 0.35, 0);
+  const innerCore = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.28, 2.5), wheelWell);
+  innerCore.position.set(0, 0.31, 0);
   lowerBodyGroup.add(innerCore);
   const doorCheckerGeo = new THREE.PlaneGeometry(1.24, 0.115);
   const rearSideCheckerGeo = new THREE.PlaneGeometry(0.32, 0.115);
@@ -13006,7 +13010,7 @@ function buildTaxiSedan(options) {
   const fetteGeo = new THREE.BoxGeometry(0.085, 0.128, 0.14);
   for (const side of [1, -1]) {
     const fette = new THREE.Mesh(fetteGeo, bumperGray);
-    fette.position.set(side * 0.5, 0.27, 1.535);
+    fette.position.set(side * 0.5, 0.25, 1.535);
     bumpersGroup.add(fette);
   }
   const frontPlate = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.105, 0.025), plateWhite);
@@ -13033,10 +13037,10 @@ function buildTaxiSedan(options) {
   const hlLensGeo = new THREE.CircleGeometry(0.106, 8);
   for (const side of [1, -1]) {
     const bezel = new THREE.Mesh(hlBezelGeo, darkTrim);
-    bezel.position.set(side * 0.5, 0.435, 1.508);
+    bezel.position.set(side * 0.5, 0.525, 1.508);
     lightsGroup.add(bezel);
     const lens = new THREE.Mesh(hlLensGeo, headlight);
-    lens.position.set(side * 0.5, 0.435, 1.535);
+    lens.position.set(side * 0.5, 0.525, 1.535);
     lens.name = side === 1 ? "headlight_left" : "headlight_right";
     lightsGroup.add(lens);
   }
