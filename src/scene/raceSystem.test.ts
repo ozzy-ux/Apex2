@@ -464,6 +464,7 @@ test('start grid holds separate lanes instead of collapsing into the first items
   for (let i = 0; i < ais.length; i++) {
     assert.ok(ais[i].t < firstPickupT - 8 / TOTAL_LEN, `grid car ${i} should start behind the first pickup row`);
     assert.equal(ais[i].targetLateral, ais[i].lateral);
+    assert.ok(ais[i].fireCooldown > 5, `rival ${i} should hold items through the opening, cooldown ${ais[i].fireCooldown}`);
   }
   for (let i = 0; i < ais.length; i++) {
     for (let j = i + 1; j < ais.length; j++) {
@@ -513,4 +514,50 @@ test('start grid holds separate lanes instead of collapsing into the first items
   const speeds = ais.map((ai) => ai.speed);
   const spread = Math.max(...speeds) - Math.min(...speeds);
   assert.ok(spread > 1.5, `launch speeds should spread with pace and chassis, got ${spread.toFixed(2)} m/s`);
+  assert.ok(
+    ais.every((ai) => ai.fireCooldown > 1.5),
+    'rivals should still be holding items just after the launch'
+  );
+});
+
+test('a trailing rival leaves a pickup for the car already closer to it', () => {
+  const roster = [
+    { driverId: 'rally-coupe', name: 'Rally Coupe', primaryColor: 0xeaecef },
+    { driverId: 'compact-hatch', name: 'Compact Hatch', primaryColor: 0x3ba4e6 },
+    { driverId: 'taxi-sedan', name: 'Taxi Sedan', primaryColor: 0xeea544 },
+  ];
+  const ais = createAiRacers(roster, 'rally-coupe');
+  const leader = ais[0];
+  const trailer = ais[1];
+  for (const ai of [leader, trailer]) {
+    ai.lateral = 5.4;
+    ai.targetLateral = 5.4;
+    ai.laneTimer = 8;
+    ai.speed = 55;
+    ai.launchHoldTimer = 0;
+    ai.inventory = { slots: [], selectedIndex: 0 };
+  }
+  leader.t = 0.2;
+  leader.lapProgress = 0.2;
+  trailer.t = 0.2 - 18 / TOTAL_LEN;
+  trailer.lapProgress = trailer.t;
+  const pickup = [{ id: 'right', t: 0.2 + 10 / TOTAL_LEN, lateral: 6.2, type: 'nitro' as const, respawnTimer: 0 }];
+  const rivals = [leader, trailer].map((ai) => ({
+    id: ai.id,
+    isPlayer: false,
+    t: ai.t,
+    lateral: ai.lateral,
+    lapProgress: ai.lapProgress,
+    speed: ai.speed,
+    shieldTimer: 0,
+    primaryColor: ai.primaryColor,
+    name: ai.name,
+  }));
+  stepAiRacer(leader, 0.2, [], pickup, 1 / 60, TOTAL_LEN, true, rivals);
+  stepAiRacer(trailer, 0.2, [], pickup, 1 / 60, TOTAL_LEN, true, rivals);
+  assert.ok(Math.abs(leader.targetLateral - 6.2) < 0.2, `closer car should take the pickup lane, got ${leader.targetLateral}`);
+  assert.ok(
+    Math.abs(trailer.targetLateral - 5.4) < 0.4,
+    `trailing car should leave the claimed pickup, got ${trailer.targetLateral}`
+  );
 });

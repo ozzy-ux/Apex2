@@ -329,7 +329,7 @@ export function createAiRacers(
       lap: 1,
       lapProgress: slot.t - 0.015,
       inventory: { slots: [], selectedIndex: 0 },
-      fireCooldown: 1.4 + i * 0.35,
+      fireCooldown: 5.6 + i * 0.35,
       laneTimer: 1.2 + i * 0.3,
       padCooldown: 0,
       airHeight: 0,
@@ -693,6 +693,24 @@ export function stepAiRacer(
         if (pk.respawnTimer > 0) continue;
         const dtAhead = wrappedDeltaT(ai.t, pk.t);
         if (dtAhead > 0 && dtAhead < lookAheadT && Math.abs(pk.lateral - ai.lateral) <= reach) {
+          // Leave a pickup for the rival already closer to it so two cars do not dive onto the same item
+          let claimed = false;
+          if (rivals) {
+            for (let r = 0; r < rivals.length; r++) {
+              const rv = rivals[r];
+              if (rv.id === ai.id) continue;
+              const rvAhead = wrappedDeltaT(rv.t, pk.t);
+              if (
+                rvAhead > 0 &&
+                rvAhead + 1.5 / Math.max(1, totalLengthMeters) < dtAhead &&
+                Math.abs(rv.lateral - pk.lateral) < 3.2
+              ) {
+                claimed = true;
+                break;
+              }
+            }
+          }
+          if (claimed) continue;
           const score = dtAhead * totalLengthMeters + Math.abs(pk.lateral - ai.lateral) * 1.1;
           if (score < bestD) {
             bestD = score;
