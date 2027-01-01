@@ -443,6 +443,37 @@ test('AI item choice shields incoming fire, nitros a gap, and holds when nothing
     null,
     'shield should stay held when nobody is threatening'
   );
+
+  ai.lapProgress = 0.12;
+  ai.t = 0.12;
+  ai.inventory = { slots: ['barge'], selectedIndex: 0 };
+  const alongside = [
+    {
+      id: 'player',
+      isPlayer: true,
+      t: 0.12 + 4 / TOTAL_LEN,
+      lateral: 3.2,
+      lapProgress: 0.12,
+      speed: 60,
+      shieldTimer: 0,
+      primaryColor: 0xeaecef,
+      name: 'Rally Coupe',
+    },
+  ];
+  assert.equal(
+    chooseAiPowerUpSlot(ai, alongside, [], TOTAL_LEN, alongside[0].lapProgress),
+    null,
+    'barge should stay held through the opening pack'
+  );
+  ai.lapProgress = 0.28;
+  ai.t = 0.28;
+  alongside[0].t = 0.28 + 4 / TOTAL_LEN;
+  alongside[0].lapProgress = 0.28;
+  assert.equal(
+    chooseAiPowerUpSlot(ai, alongside, [], TOTAL_LEN, alongside[0].lapProgress),
+    0,
+    'barge should fire later when a rival is alongside'
+  );
 });
 
 test('start grid holds separate lanes instead of collapsing into the first items', () => {
@@ -464,7 +495,7 @@ test('start grid holds separate lanes instead of collapsing into the first items
   for (let i = 0; i < ais.length; i++) {
     assert.ok(ais[i].t < firstPickupT - 8 / TOTAL_LEN, `grid car ${i} should start behind the first pickup row`);
     assert.equal(ais[i].targetLateral, ais[i].lateral);
-    assert.ok(ais[i].fireCooldown > 5, `rival ${i} should hold items through the opening, cooldown ${ais[i].fireCooldown}`);
+    assert.ok(ais[i].fireCooldown > 8.5, `rival ${i} should hold items through the opening, cooldown ${ais[i].fireCooldown}`);
   }
   for (let i = 0; i < ais.length; i++) {
     for (let j = i + 1; j < ais.length; j++) {

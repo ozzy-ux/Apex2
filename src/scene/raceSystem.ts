@@ -329,7 +329,7 @@ export function createAiRacers(
       lap: 1,
       lapProgress: slot.t - 0.015,
       inventory: { slots: [], selectedIndex: 0 },
-      fireCooldown: 5.6 + i * 0.35,
+      fireCooldown: 9.2 + i * 0.4,
       laneTimer: 1.2 + i * 0.3,
       padCooldown: 0,
       airHeight: 0,
@@ -1016,7 +1016,8 @@ export function chooseAiPowerUpSlot(
   }
 
   const bargeIdx = findSlot('barge');
-  if (bargeIdx >= 0 && nearestRivalM < 11) return bargeIdx;
+  // Barge only a rival that is actually alongside, and not while the opening pack is still shoulder to shoulder
+  if (bargeIdx >= 0 && nearestRivalM < 9.5 && ai.lapProgress > 0.22) return bargeIdx;
 
   const behindPlayerM = (playerLapProgress - ai.lapProgress) * totalLengthMeters;
   const nitroIdx = findSlot('nitro');
