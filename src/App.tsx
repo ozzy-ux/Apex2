@@ -350,6 +350,7 @@ export default function App() {
     setSeason((prev) => {
       const results = next.standings.map((row) => ({
           isPlayer: row.isPlayer,
+          racerId: row.racerId,
           vehicleId: row.vehicleId,
           position: row.position,
         }));

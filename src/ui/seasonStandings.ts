@@ -1,10 +1,11 @@
-import { DRIFT_VEHICLES } from '../scene/driftVehicles';
 import {
   DEFAULT_PLAYER_NAME,
   PLAYER_RACER_ID,
+  RIVAL_DRIVERS,
+  getRivalDriver,
   getRivalDriverName,
   getVehicleDisplayName,
-  rosterVehicleIds,
+  rivalDriverIds,
   sanitizePlayerName,
 } from './driverRoster';
 
@@ -13,6 +14,7 @@ export const RACE_FIELD_SIZE = 8;
 
 export interface SeasonRaceResult {
   isPlayer: boolean;
+  racerId: string;
   vehicleId: string;
   position: number;
 }
@@ -27,7 +29,7 @@ export interface SeasonDriverRecord {
 }
 
 export interface SeasonState {
-  version: 1;
+  version: 2;
   playerName: string;
   lastRaceKey: string | null;
   records: Record<string, SeasonDriverRecord>;
@@ -71,11 +73,11 @@ export function createEmptySeason(playerName = DEFAULT_PLAYER_NAME): SeasonState
   const records: Record<string, SeasonDriverRecord> = {
     [PLAYER_RACER_ID]: emptyRecord(PLAYER_RACER_ID, null),
   };
-  for (const vehicleId of rosterVehicleIds()) {
-    records[vehicleId] = emptyRecord(vehicleId, vehicleId);
+  for (const rival of RIVAL_DRIVERS) {
+    records[rival.id] = emptyRecord(rival.id, null);
   }
   return {
-    version: 1,
+    version: 2,
     playerName: sanitizePlayerName(playerName),
     lastRaceKey: null,
     records,
@@ -86,7 +88,11 @@ function readCount(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0;
 }
 
-function normalizeRecord(racerId: string, raw: unknown, fallbackVehicleId: string | null): SeasonDriverRecord {
+function normalizeRecord(
+  racerId: string,
+  raw: unknown,
+  fallbackVehicleId: string | null
+): SeasonDriverRecord {
   const source = raw && typeof raw === 'object' ? (raw as Partial<SeasonDriverRecord>) : {};
   const lastVehicleId =
     typeof source.lastVehicleId === 'string' && source.lastVehicleId.length > 0
@@ -105,24 +111,36 @@ function normalizeRecord(racerId: string, raw: unknown, fallbackVehicleId: strin
 export function normalizeSeason(raw: unknown): SeasonState {
   const empty = createEmptySeason();
   if (!raw || typeof raw !== 'object') return empty;
-  const source = raw as Partial<SeasonState>;
+  const source = raw as Partial<SeasonState> & { version?: number };
+  const playerName = sanitizePlayerName(
+    typeof source.playerName === 'string' ? source.playerName : DEFAULT_PLAYER_NAME
+  );
+
+  // Older v1 saves stored 17 vehicle-keyed records; start fresh at 8 racers while preserving playerName.
+  if (source.version !== 2) {
+    return createEmptySeason(playerName);
+  }
+
   const records = { ...empty.records };
   const incoming = source.records && typeof source.records === 'object' ? source.records : {};
   records[PLAYER_RACER_ID] = normalizeRecord(PLAYER_RACER_ID, incoming[PLAYER_RACER_ID], null);
-  for (const vehicleId of rosterVehicleIds()) {
-    records[vehicleId] = normalizeRecord(vehicleId, incoming[vehicleId], vehicleId);
+  for (const racerId of rivalDriverIds()) {
+    records[racerId] = normalizeRecord(racerId, incoming[racerId], null);
   }
   return {
-    version: 1,
-    playerName: sanitizePlayerName(typeof source.playerName === 'string' ? source.playerName : DEFAULT_PLAYER_NAME),
+    version: 2,
+    playerName,
     lastRaceKey: typeof source.lastRaceKey === 'string' ? source.lastRaceKey : null,
     records,
   };
 }
 
-export function raceResultKey(results: readonly SeasonRaceResult[], totalRaceTimeMs: number): string {
+export function raceResultKey(
+  results: readonly SeasonRaceResult[],
+  totalRaceTimeMs: number
+): string {
   const order = results
-    .map((result) => `${result.isPlayer ? 'player' : result.vehicleId}:${result.position}`)
+    .map((result) => `${result.isPlayer ? 'player' : result.racerId}:${result.position}`)
     .join(',');
   return `${Math.round(totalRaceTimeMs)}|${order}`;
 }
@@ -137,7 +155,7 @@ export function applyRaceToSeason(
   const seen = new Set<string>();
 
   for (const result of results) {
-    const racerId = result.isPlayer ? PLAYER_RACER_ID : result.vehicleId;
+    const racerId = result.isPlayer ? PLAYER_RACER_ID : result.racerId;
     if (!racerId || seen.has(racerId) || !next.records[racerId]) continue;
     seen.add(racerId);
     const record = next.records[racerId];
@@ -155,15 +173,18 @@ export function applyRaceToSeason(
 
 function rosterIndex(racerId: string): number {
   if (racerId === PLAYER_RACER_ID) return -1;
-  const index = DRIFT_VEHICLES.findIndex((vehicle) => vehicle.id === racerId);
-  return index === -1 ? DRIFT_VEHICLES.length : index;
+  const index = RIVAL_DRIVERS.findIndex((rival) => rival.id === racerId);
+  return index === -1 ? RIVAL_DRIVERS.length : index;
 }
 
 export function rankSeason(season: SeasonState, playerVehicleId?: string): RankedSeasonRow[] {
   const normalized = normalizeSeason(season);
   const rows = Object.values(normalized.records).map((record) => {
     const isPlayer = record.racerId === PLAYER_RACER_ID;
-    const vehicleId = isPlayer ? record.lastVehicleId ?? playerVehicleId ?? null : record.racerId;
+    const rival = isPlayer ? undefined : getRivalDriver(record.racerId);
+    const vehicleId = isPlayer
+      ? record.lastVehicleId ?? playerVehicleId ?? null
+      : record.lastVehicleId ?? rival?.defaultVehicleId ?? null;
     return {
       racerId: record.racerId,
       driverName: isPlayer ? normalized.playerName : getRivalDriverName(record.racerId),
@@ -208,7 +229,10 @@ export function loadSeason(storage: StorageLike | null = browserStorage()): Seas
   }
 }
 
-export function saveSeason(season: SeasonState, storage: StorageLike | null = browserStorage()): void {
+export function saveSeason(
+  season: SeasonState,
+  storage: StorageLike | null = browserStorage()
+): void {
   if (!storage) return;
   try {
     storage.setItem(SEASON_STORAGE_KEY, JSON.stringify(normalizeSeason(season)));

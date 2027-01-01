@@ -7,7 +7,9 @@ export interface ArenaCardInfo {
   id: ArenaId;
   name: string;
   blurb: string;
+  feature: string;
   accent: string;
+  imageUrl: string;
 }
 
 const ARENA_BLURBS: Record<ArenaId, string> = {
@@ -18,6 +20,14 @@ const ARENA_BLURBS: Record<ArenaId, string> = {
   sanctum: 'Sunlit Temple Sanctuary',
 };
 
+const ARENA_FEATURES: Record<ArenaId, string> = {
+  glacier: 'Ice Basin & Halo Peak',
+  aether: 'Skybridge Gap Jump',
+  canyon: 'Open-Edge Glass Helix',
+  granite: 'Split Cliff Tunnel',
+  sanctum: 'Lagoon Jump & Aqueduct',
+};
+
 const ARENA_ACCENTS: Record<ArenaId, string> = {
   glacier: '#7dd3fc',
   aether: '#22d3ee',
@@ -26,12 +36,22 @@ const ARENA_ACCENTS: Record<ArenaId, string> = {
   sanctum: '#2dd4bf',
 };
 
+const ARENA_IMAGES: Record<ArenaId, string> = {
+  glacier: '/tracks/glacier.webp',
+  aether: '/tracks/aether.webp',
+  canyon: '/tracks/canyon.webp',
+  granite: '/tracks/granite.webp',
+  sanctum: '/tracks/sanctum.webp',
+};
+
 export function getArenaCard(id: ArenaId): ArenaCardInfo {
   return {
     id,
     name: getArenaDisplayName(id),
     blurb: ARENA_BLURBS[id],
+    feature: ARENA_FEATURES[id],
     accent: ARENA_ACCENTS[id],
+    imageUrl: ARENA_IMAGES[id],
   };
 }
 

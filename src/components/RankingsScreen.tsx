@@ -1,4 +1,5 @@
 import { memo, useState } from 'react';
+import { getRacerMeta } from '../scene/driftVehicles';
 import { MAX_PLAYER_NAME_LENGTH, sanitizePlayerName } from '../ui/driverRoster';
 import type { RankedSeasonRow } from '../ui/seasonStandings';
 
@@ -33,7 +34,7 @@ export const RankingsScreen = memo(function RankingsScreen({
           <h1 className="mt-1 font-display text-2xl font-bold tracking-wide text-white sm:mt-2 sm:text-4xl [@media(max-height:460px)]:mt-0 [@media(max-height:460px)]:text-xl">
             Rankings
           </h1>
-          <p className="mt-1 text-sm text-slate-300 [@media(max-height:460px)]:hidden">Points update after every finished race.</p>
+          <p className="mt-1 text-sm text-slate-300 [@media(max-height:460px)]:hidden">All 8 drivers score points after every finished race.</p>
         </div>
         <button
           type="button"
@@ -76,29 +77,52 @@ export const RankingsScreen = memo(function RankingsScreen({
           <span className="text-right">Races</span>
         </div>
         <div className="flex flex-col gap-1">
-          {rows.map((row) => (
-            <div
-              key={row.racerId}
-              className={`grid grid-cols-[2.2rem_minmax(0,1fr)_auto] items-center gap-2 rounded-xl border px-3 py-2 text-xs sm:grid-cols-[2.5rem_minmax(0,1.4fr)_minmax(0,1fr)_3.2rem_3rem_3.2rem] [@media(max-height:460px)]:py-1 ${
-                row.isPlayer
-                  ? 'border-cyan-300/65 bg-cyan-400/15 font-semibold text-white'
-                  : 'border-white/8 bg-white/[0.03] text-slate-200'
-              }`}
-            >
-              <span className="font-display font-bold text-amber-300">{row.rank}</span>
-              <span className="truncate">{row.driverName}</span>
-              <span className="hidden truncate text-slate-300 sm:block">{row.vehicleName}</span>
-              <span className="font-mono-tabular text-right text-cyan-200 sm:hidden">
-                {row.points} pts
-              </span>
-              <span className="hidden font-mono-tabular text-right sm:block">{row.points}</span>
-              <span className="hidden font-mono-tabular text-right sm:block">{row.wins}</span>
-              <span className="hidden font-mono-tabular text-right sm:block">{row.races}</span>
-              <span className="col-span-3 truncate text-[11px] text-slate-400 sm:hidden">
-                {row.vehicleName} · {row.wins} wins · {row.races} races
-              </span>
-            </div>
-          ))}
+          {rows.map((row) => {
+            const paintHex = row.vehicleId
+              ? `#${getRacerMeta(row.vehicleId).primaryColor.toString(16).padStart(6, '0')}`
+              : null;
+            return (
+              <div
+                key={row.racerId}
+                className={`grid grid-cols-[2.2rem_minmax(0,1fr)_auto] items-center gap-2 rounded-xl border px-3 py-2 text-xs sm:grid-cols-[2.5rem_minmax(0,1.4fr)_minmax(0,1fr)_3.2rem_3rem_3.2rem] [@media(max-height:460px)]:py-1 ${
+                  row.isPlayer
+                    ? 'border-cyan-300/65 bg-cyan-400/15 font-semibold text-white'
+                    : 'border-white/8 bg-white/[0.03] text-slate-200'
+                }`}
+              >
+                <span className="font-display font-bold text-amber-300">{row.rank}</span>
+                <span className="truncate">{row.driverName}</span>
+                <span className="hidden items-center gap-2 truncate text-slate-300 sm:flex">
+                  {paintHex ? (
+                    <span
+                      className="h-2.5 w-2.5 shrink-0 rounded-sm border border-white/25"
+                      style={{ backgroundColor: paintHex }}
+                      aria-hidden="true"
+                    />
+                  ) : null}
+                  <span className="truncate">{row.vehicleName}</span>
+                </span>
+                <span className="font-mono-tabular text-right text-cyan-200 sm:hidden">
+                  {row.points} pts
+                </span>
+                <span className="hidden font-mono-tabular text-right sm:block">{row.points}</span>
+                <span className="hidden font-mono-tabular text-right sm:block">{row.wins}</span>
+                <span className="hidden font-mono-tabular text-right sm:block">{row.races}</span>
+                <span className="col-span-3 flex items-center gap-1.5 truncate text-[11px] text-slate-400 sm:hidden">
+                  {paintHex ? (
+                    <span
+                      className="h-2 w-2 shrink-0 rounded-sm border border-white/25"
+                      style={{ backgroundColor: paintHex }}
+                      aria-hidden="true"
+                    />
+                  ) : null}
+                  <span className="truncate">
+                    {row.vehicleName} · {row.wins} wins · {row.races} races
+                  </span>
+                </span>
+              </div>
+            );
+          })}
         </div>
       </div>
     </div>

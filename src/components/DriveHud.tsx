@@ -223,7 +223,7 @@ export function DriveHud({
             <div className="flex flex-col gap-1">
               {telemetry.standings.map((row) => {
                 const vehicleName = row.vehicleId ? getVehicleDisplayName(row.vehicleId) : row.name;
-                const driverName = row.isPlayer ? playerName : getRivalDriverName(row.vehicleId);
+                const driverName = row.isPlayer ? playerName : getRivalDriverName(row.racerId, row.name);
                 return (
                   <div
                     key={row.id}

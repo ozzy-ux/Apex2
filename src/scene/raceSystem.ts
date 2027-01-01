@@ -273,6 +273,8 @@ export function getCollisionPunch(attackerMass: number): number {
 
 export interface AiRacerState {
   id: string;
+  racerId?: string;
+  racerName?: string;
   driverId: string;
   name: string;
   primaryColor: number;
@@ -329,9 +331,16 @@ export interface AiRacerDef {
   primaryColor: number;
 }
 
+export interface AiRivalIdentity {
+  id: string;
+  name: string;
+}
+
 export interface CreateAiRacersOptions {
   /** Randomize rival selection, starting grid slots, and pace tiers (Blur-style). */
   shuffle?: boolean;
+  /** Fixed rival driver identities assigned across the 7 AI grid slots. */
+  rivals?: readonly AiRivalIdentity[];
 }
 
 function shuffleInPlace<T>(arr: T[]): T[] {
@@ -371,12 +380,21 @@ export function createAiRacers(
     { t: playerT + 74 / trackLen, lateral: 0.0 },
   ];
 
+  const rivalList =
+    options?.rivals && options.rivals.length > 0 ? [...options.rivals] : null;
+  if (rivalList && shouldShuffle) {
+    shuffleInPlace(rivalList);
+  }
+
   return gridSlots.map((slot, i) => {
     const driver = candidates[i % candidates.length];
+    const rival = rivalList ? rivalList[i % rivalList.length] : null;
     const paceJitter = shouldShuffle ? (Math.random() - 0.5) * 0.024 : 0;
     const initFormTarget = shouldShuffle ? (Math.random() - 0.5) * 0.045 : 0;
     return {
       id: `ai_${i}`,
+      racerId: rival?.id,
+      racerName: rival?.name,
       driverId: driver.driverId,
       name: driver.name,
       primaryColor: driver.primaryColor,

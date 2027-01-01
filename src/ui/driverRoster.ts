@@ -1,31 +1,36 @@
-import { DRIFT_VEHICLES, getRacerMeta } from '../scene/driftVehicles';
+import { getRacerMeta } from '../scene/driftVehicles';
 
 export const PLAYER_RACER_ID = 'player';
 export const DEFAULT_PLAYER_NAME = 'You';
 export const MAX_PLAYER_NAME_LENGTH = 16;
 
-/** Each car keeps one rival driver, even when that car sits out a race. */
-export const DRIVER_NAMES: Record<string, string> = {
-  'compact-hatch': 'Nia',
-  'rally-coupe': 'Rex',
-  'street-kart': 'Kenji',
-  'beach-buggy': 'Sol',
-  'police-sedan': 'Vale',
-  'taxi-sedan': 'Omar',
-  'micro-kei': 'Pip',
-  'pink-lowrider': 'Lola',
-  'pizza-pickup': 'Marco',
-  'surfer-van': 'Kai',
-  'taco-van': 'Rosa',
-  'short-school-bus': 'Mira',
-  'mini-firetruck': 'Blaze',
-  'ice-cream-truck': 'Sunny',
-  'mini-ambulance': 'Quinn',
-  'mini-tractor': 'Hank',
-};
+export interface RivalDriverProfile {
+  id: string;
+  name: string;
+  defaultVehicleId: string;
+}
 
-export function getRivalDriverName(vehicleId: string): string {
-  return DRIVER_NAMES[vehicleId] ?? getRacerMeta(vehicleId).name;
+/** Fixed 7 rival drivers who race alongside the player in every 8-car round. */
+export const RIVAL_DRIVERS: readonly RivalDriverProfile[] = [
+  { id: 'rival-nia', name: 'Nia', defaultVehicleId: 'compact-hatch' },
+  { id: 'rival-rex', name: 'Rex', defaultVehicleId: 'rally-coupe' },
+  { id: 'rival-kenji', name: 'Kenji', defaultVehicleId: 'street-kart' },
+  { id: 'rival-sol', name: 'Sol', defaultVehicleId: 'beach-buggy' },
+  { id: 'rival-vale', name: 'Vale', defaultVehicleId: 'police-sedan' },
+  { id: 'rival-omar', name: 'Omar', defaultVehicleId: 'taxi-sedan' },
+  { id: 'rival-pip', name: 'Pip', defaultVehicleId: 'micro-kei' },
+];
+
+const RIVAL_BY_ID = new Map<string, RivalDriverProfile>(
+  RIVAL_DRIVERS.map((driver) => [driver.id, driver])
+);
+
+export function getRivalDriver(racerId: string): RivalDriverProfile | undefined {
+  return RIVAL_BY_ID.get(racerId);
+}
+
+export function getRivalDriverName(racerId: string, fallback?: string): string {
+  return RIVAL_BY_ID.get(racerId)?.name ?? fallback ?? getRacerMeta(racerId).name;
 }
 
 export function getVehicleDisplayName(vehicleId: string): string {
@@ -41,6 +46,6 @@ export function sanitizePlayerName(raw: string): string {
   return cleaned.length > 0 ? cleaned : DEFAULT_PLAYER_NAME;
 }
 
-export function rosterVehicleIds(): string[] {
-  return DRIFT_VEHICLES.map((vehicle) => vehicle.id);
+export function rivalDriverIds(): string[] {
+  return RIVAL_DRIVERS.map((driver) => driver.id);
 }

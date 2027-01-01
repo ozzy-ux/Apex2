@@ -41,6 +41,7 @@ import {
   getRacerMeta,
   hexStringToNumber,
 } from './driftVehicles';
+import { PLAYER_RACER_ID, RIVAL_DRIVERS } from '../ui/driverRoster';
 import { createKartEffects } from './kartEffects';
 import { createRaceAudio } from './raceAudio';
 import {
@@ -97,6 +98,7 @@ export interface PowerUpActions {
 
 export interface RaceStandingRow {
   id: string;
+  racerId: string;
   name: string;
   vehicleId: string;
   primaryColor: number;
@@ -681,7 +683,10 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
 
     const buildAiEntities = (playerDriverId: string) => {
       clearAiEntities();
-      const states = createAiRacers(aiRoster, playerDriverId, { shuffle: true });
+      const states = createAiRacers(aiRoster, playerDriverId, {
+        shuffle: true,
+        rivals: RIVAL_DRIVERS.map((r) => ({ id: r.id, name: r.name })),
+      });
       aiEntities = states.map((st) => {
         const rig = createAnyKartRig(st.driverId, { maxAnisotropy });
         const shieldDome = createShieldDome();
@@ -926,7 +931,7 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
           speed: ent.state.speed,
           shieldTimer: ent.state.shieldTimer,
           primaryColor: ent.state.primaryColor,
-          name: ent.state.name,
+          name: ent.state.racerName ?? ent.state.name,
         });
       }
       return snaps;
@@ -3209,6 +3214,7 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
                 const aiMatch = aiEntities.find((e) => e.state.id === s.id);
                 return {
                   id: s.id,
+                  racerId: s.isPlayer ? PLAYER_RACER_ID : (aiMatch?.state.racerId ?? s.id),
                   name: s.name,
                   vehicleId: s.isPlayer ? stateRef.current.driverId : (aiMatch?.state.driverId ?? s.id),
                   primaryColor: s.primaryColor,
@@ -3530,6 +3536,7 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
                 const aiMatch = aiEntities.find((e) => e.state.id === s.id);
                 return {
                   id: s.id,
+                  racerId: s.isPlayer ? PLAYER_RACER_ID : (aiMatch?.state.racerId ?? s.id),
                   name: s.name,
                   vehicleId: s.isPlayer ? stateRef.current.driverId : (aiMatch?.state.driverId ?? s.id),
                   primaryColor: s.primaryColor,
@@ -3578,7 +3585,7 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
                 id: e.state.id,
                 t: e.state.t,
                 primaryColor: e.state.primaryColor,
-                name: e.state.name,
+                name: e.state.racerName ?? e.state.name,
               })),
               standings: standingsRows,
             });
