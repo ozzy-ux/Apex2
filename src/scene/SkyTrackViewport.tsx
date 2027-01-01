@@ -98,6 +98,7 @@ export interface PowerUpActions {
 export interface RaceStandingRow {
   id: string;
   name: string;
+  vehicleId: string;
   primaryColor: number;
   isPlayer: boolean;
   position: number;
@@ -3209,6 +3210,7 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
                 return {
                   id: s.id,
                   name: s.name,
+                  vehicleId: s.isPlayer ? stateRef.current.driverId : (aiMatch?.state.driverId ?? s.id),
                   primaryColor: s.primaryColor,
                   isPlayer: s.isPlayer,
                   position: idx + 1,
@@ -3529,6 +3531,7 @@ export const SkyTrackViewport = memo(function SkyTrackViewport({
                 return {
                   id: s.id,
                   name: s.name,
+                  vehicleId: s.isPlayer ? stateRef.current.driverId : (aiMatch?.state.driverId ?? s.id),
                   primaryColor: s.primaryColor,
                   isPlayer: s.isPlayer,
                   position: idx + 1,

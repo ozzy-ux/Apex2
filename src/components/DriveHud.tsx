@@ -27,6 +27,8 @@ import {
   POWER_UPS,
   PowerUpType,
 } from '../scene/raceSystem';
+import { formatRacerLabel, getRivalDriverName, getVehicleDisplayName } from '../ui/driverRoster';
+import { pointsForPlace, type RankedSeasonRow } from '../ui/seasonStandings';
 import { TrackMinimap } from './TrackMinimap';
 
 interface DriveHudProps {
@@ -44,6 +46,10 @@ interface DriveHudProps {
   onPause: () => void;
   onNextTrack: () => void;
   onOpenSetup: () => void;
+  onOpenRankings: () => void;
+  playerName: string;
+  seasonRows: RankedSeasonRow[];
+  rankingsOpen?: boolean;
 }
 
 function PowerUpIcon({ type, className }: { type: PowerUpType; className?: string }) {
@@ -90,6 +96,10 @@ export function DriveHud({
   onPause,
   onNextTrack,
   onOpenSetup,
+  onOpenRankings,
+  playerName,
+  seasonRows,
+  rankingsOpen = false,
 }: DriveHudProps) {
   const [isTouchDevice, setIsTouchDevice] = useState(false);
   const [held, setHeld] = useState({ left: false, right: false, gas: false, brakeDrift: false });
@@ -177,14 +187,14 @@ export function DriveHud({
       )}
 
       {/* 3-Lap Race Complete Results & Standings Overlay */}
-      {telemetry.raceFinished && (
+      {telemetry.raceFinished && !rankingsOpen && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="Race results"
           className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-[#060b18]/65 p-4"
         >
-          <div className="flex w-full max-w-sm flex-col gap-3 rounded-2xl border border-white/18 bg-[#0b1224]/95 p-5 shadow-2xl shadow-black/70">
+          <div className="flex max-h-[min(92vh,720px)] w-full max-w-md flex-col gap-3 overflow-y-auto rounded-2xl border border-white/18 bg-[#0b1224]/95 p-5 shadow-2xl shadow-black/70">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <Trophy
@@ -211,34 +221,60 @@ export function DriveHud({
             </div>
 
             <div className="flex flex-col gap-1">
-              {telemetry.standings.map((row) => (
-                <div
-                  key={row.id}
-                  className={`flex items-center justify-between rounded-lg border px-3 py-1.5 text-xs ${
-                    row.isPlayer
-                      ? 'border-cyan-300/65 bg-cyan-400/15 font-semibold text-white'
-                      : 'border-white/8 bg-white/[0.03] text-slate-200'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <span className="w-7 font-display font-bold text-amber-300">
-                      {getPlayerPositionOrdinal(row.position)}
-                    </span>
-                    <span
-                      className="h-2.5 w-2.5 rounded-sm border border-white/25"
-                      style={{ backgroundColor: hexColor(row.primaryColor) }}
-                      aria-hidden="true"
-                    />
-                    <span>
-                      {row.name}
-                      {row.isPlayer ? ' (You)' : ''}
+              {telemetry.standings.map((row) => {
+                const vehicleName = row.vehicleId ? getVehicleDisplayName(row.vehicleId) : row.name;
+                const driverName = row.isPlayer ? playerName : getRivalDriverName(row.vehicleId);
+                return (
+                  <div
+                    key={row.id}
+                    className={`flex items-center justify-between rounded-lg border px-3 py-1.5 text-xs ${
+                      row.isPlayer
+                        ? 'border-cyan-300/65 bg-cyan-400/15 font-semibold text-white'
+                        : 'border-white/8 bg-white/[0.03] text-slate-200'
+                    }`}
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span className="w-7 shrink-0 font-display font-bold text-amber-300">
+                        {getPlayerPositionOrdinal(row.position)}
+                      </span>
+                      <span
+                        className="h-2.5 w-2.5 shrink-0 rounded-sm border border-white/25"
+                        style={{ backgroundColor: hexColor(row.primaryColor) }}
+                        aria-hidden="true"
+                      />
+                      <span className="truncate">{formatRacerLabel(driverName, vehicleName)}</span>
+                    </div>
+                    <span className="ml-2 shrink-0 font-mono-tabular text-[10px] font-semibold text-cyan-200">
+                      +{pointsForPlace(row.position)}
                     </span>
                   </div>
-                  <span className="font-mono-tabular text-[10px] text-slate-400">
-                    L{row.lap}/{telemetry.totalLaps}
-                  </span>
-                </div>
-              ))}
+                );
+              })}
+            </div>
+
+            <div className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2">
+              <div className="mb-1.5 flex items-center justify-between">
+                <p className="font-display text-[11px] font-bold uppercase tracking-wider text-cyan-300">
+                  Season top 5
+                </p>
+                <button
+                  type="button"
+                  onClick={onOpenRankings}
+                  className="text-[11px] font-semibold text-slate-200 underline-offset-2 hover:underline"
+                >
+                  Full list
+                </button>
+              </div>
+              <div className="flex flex-col gap-1">
+                {seasonRows.slice(0, 5).map((row) => (
+                  <div key={row.racerId} className="flex items-center justify-between text-[11px] text-slate-200">
+                    <span className={`truncate ${row.isPlayer ? 'font-semibold text-white' : ''}`}>
+                      {row.rank}. {row.driverName}
+                    </span>
+                    <span className="ml-2 shrink-0 font-mono-tabular text-cyan-200">{row.points} pts</span>
+                  </div>
+                ))}
+              </div>
             </div>
 
             <button
@@ -249,13 +285,20 @@ export function DriveHud({
               <RotateCcw className="h-4 w-4" aria-hidden="true" />
               <span>Race Again</span>
             </button>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={onNextTrack}
                 className="rounded-xl border border-white/16 bg-white/8 px-2 py-2 text-[11px] font-semibold text-white transition-colors hover:bg-white/14"
               >
                 Next Track
+              </button>
+              <button
+                type="button"
+                onClick={onOpenRankings}
+                className="rounded-xl border border-white/16 bg-white/8 px-2 py-2 text-[11px] font-semibold text-white transition-colors hover:bg-white/14"
+              >
+                Rankings
               </button>
               <button
                 type="button"
