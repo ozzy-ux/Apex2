@@ -76,18 +76,18 @@ test('Bolt holds 3 separate charges and retains remaining count across slot cycl
 
 test('AI racers never duplicate player driver, stay inside road bounds, and rank accurately', () => {
   const roster = [
-    { driverId: 'fox', name: 'Fox', primaryColor: 0xff6b1a },
-    { driverId: 'penguin', name: 'Penguin', primaryColor: 0x1f2f6b },
-    { driverId: 'duck', name: 'Duck', primaryColor: 0xffd23f },
-    { driverId: 'elephant', name: 'Elephant', primaryColor: 0x8c7cf0 },
-    { driverId: 'frog', name: 'Frog', primaryColor: 0x43c65e },
-    { driverId: 'lion', name: 'Lion', primaryColor: 0xf4a236 },
-    { driverId: 'rabbit', name: 'Rabbit', primaryColor: 0xe85f9d },
-    { driverId: 'bear', name: 'Bear', primaryColor: 0x3b849b },
+    { driverId: 'rally-coupe', name: 'Rally Coupe', primaryColor: 0xeaecef },
+    { driverId: 'compact-hatch', name: 'Compact Hatch', primaryColor: 0x3ba4e6 },
+    { driverId: 'street-kart', name: 'Street Kart', primaryColor: 0xf28c38 },
+    { driverId: 'beach-buggy', name: 'Beach Buggy', primaryColor: 0x35c4b8 },
+    { driverId: 'police-sedan', name: 'Police Sedan', primaryColor: 0x383d46 },
+    { driverId: 'taxi-sedan', name: 'Taxi Sedan', primaryColor: 0xeea544 },
+    { driverId: 'micro-kei', name: 'Micro Kei', primaryColor: 0x8cc248 },
+    { driverId: 'pink-lowrider', name: 'Pink Lowrider', primaryColor: 0xe85f9d },
   ];
-  const ais = createAiRacers(roster, 'fox');
+  const ais = createAiRacers(roster, 'rally-coupe');
   assert.equal(ais.length, 7);
-  assert.ok(ais.every((a) => a.driverId !== 'fox'));
+  assert.ok(ais.every((a) => a.driverId !== 'rally-coupe'));
   assert.equal(new Set(ais.map((a) => a.driverId)).size, 7);
 
   const pickups = createInitialPickups();
@@ -117,14 +117,14 @@ test('AI racers never duplicate player driver, stay inside road bounds, and rank
 
 test('AI personalities assign deterministically and support drafting, blocking, and open-edge knockoffs', () => {
   const roster = [
-    { driverId: 'elephant', name: 'Elephant', primaryColor: 0x8c7cf0 },
-    { driverId: 'penguin', name: 'Penguin', primaryColor: 0x1f2f6b },
-    { driverId: 'fox', name: 'Fox', primaryColor: 0xff6b1a },
-    { driverId: 'duck', name: 'Duck', primaryColor: 0xffd23f },
-    { driverId: 'lion', name: 'Lion', primaryColor: 0xf4a236 },
-    { driverId: 'frog', name: 'Frog', primaryColor: 0x43c65e },
+    { driverId: 'mini-tractor', name: 'Mini Tractor', primaryColor: 0xf0bd32 },
+    { driverId: 'police-sedan', name: 'Police Sedan', primaryColor: 0x383d46 },
+    { driverId: 'rally-coupe', name: 'Rally Coupe', primaryColor: 0xeaecef },
+    { driverId: 'compact-hatch', name: 'Compact Hatch', primaryColor: 0x3ba4e6 },
+    { driverId: 'taxi-sedan', name: 'Taxi Sedan', primaryColor: 0xeea544 },
+    { driverId: 'beach-buggy', name: 'Beach Buggy', primaryColor: 0x35c4b8 },
   ];
-  const ais = createAiRacers(roster, 'frog');
+  const ais = createAiRacers(roster, 'beach-buggy');
   assert.equal(ais[0].personality, 'brawler');
   assert.equal(ais[1].personality, 'blocker');
   assert.equal(ais[2].personality, 'hunter');
@@ -145,8 +145,8 @@ test('AI personalities assign deterministically and support drafting, blocking, 
       lapProgress: 0.2,
       speed: 60,
       shieldTimer: 0,
-      primaryColor: 0x43c65e,
-      name: 'Frog',
+      primaryColor: 0x35c4b8,
+      name: 'Beach Buggy',
     },
   ];
   stepAiRacer(hunter, 0.2, [], [], 1 / 60, TOTAL_LEN, true, playerAhead);
@@ -168,8 +168,8 @@ test('AI personalities assign deterministically and support drafting, blocking, 
       lapProgress: 0.29,
       speed: 62,
       shieldTimer: 0,
-      primaryColor: 0x43c65e,
-      name: 'Frog',
+      primaryColor: 0x35c4b8,
+      name: 'Beach Buggy',
     },
   ];
   stepAiRacer(blocker, 0.29, [], [], 1 / 60, TOTAL_LEN, true, playerBehind);
@@ -192,8 +192,8 @@ test('AI personalities assign deterministically and support drafting, blocking, 
       lapProgress: 0.35,
       speed: 45,
       shieldTimer: 0,
-      primaryColor: 0x43c65e,
-      name: 'Frog',
+      primaryColor: 0x35c4b8,
+      name: 'Beach Buggy',
     },
   ];
   stepAiRacer(apex, 0.35, [], [], 1 / 60, TOTAL_LEN, true, slowAhead);
@@ -214,8 +214,8 @@ test('AI personalities assign deterministically and support drafting, blocking, 
       lapProgress: 0.36,
       speed: 60,
       shieldTimer: 0,
-      primaryColor: 0x43c65e,
-      name: 'Frog',
+      primaryColor: 0x35c4b8,
+      name: 'Beach Buggy',
     },
   ];
   for (let i = 0; i < 30; i++) {
@@ -250,10 +250,10 @@ test('AI personalities assign deterministically and support drafting, blocking, 
 
 test('AI steering, heading, and drift slip interpolate smoothly without single-frame snaps', () => {
   const roster = [
-    { driverId: 'duck', name: 'Duck', primaryColor: 0xffd23f },
-    { driverId: 'fox', name: 'Fox', primaryColor: 0xff6b1a },
+    { driverId: 'surfer-van', name: 'Surfer Van', primaryColor: 0x3b849b },
+    { driverId: 'rally-coupe', name: 'Rally Coupe', primaryColor: 0xeaecef },
   ];
-  const [ai] = createAiRacers(roster, 'fox');
+  const [ai] = createAiRacers(roster, 'rally-coupe');
   ai.t = 0.05;
   ai.lateral = -5.0;
   ai.targetLateral = 6.0;

@@ -4,12 +4,6 @@ import {
   get3DDefaultPaint,
   get3DModelBuilder,
 } from './driftModelsCore.js';
-import {
-  createVoxelKartRig,
-  KartAnimState,
-  VOXEL_ANIMALS,
-  VoxelKartRig,
-} from './voxelCharacters';
 import type { VehicleHandlingProfile } from './drivePhysics';
 
 export type VehicleClass = 'compact' | 'medium' | 'heavy';
@@ -42,9 +36,38 @@ export interface RacerMeta {
   vehicleClass?: VehicleClass;
 }
 
-export interface ExtendedKartRig extends VoxelKartRig {
+export interface KartAnimState {
+  wheelSpin: number;
+  steerAngle: number; // radians, + right
+  speedRatio: number; // 0..1.4
+  drifting: boolean;
+  driftCharge?: number; // 0..1 charge meter for diegetic exhaust glow
+  driftSlip?: number; // smoothed slip angle (rad) for driver lean
+  boosting: boolean;
+  braking: boolean;
+  wallHit: boolean;
+  hitIntensity?: number; // 0..1 while spinning/launched from a hit
+  falling?: boolean; // true while plummeting off the track
+  fallProgress?: number; // 0..1 across the fall duration
+  airHeight?: number; // meters above the road surface (hop / respawn drop)
+  squash?: number; // -1 (flat squash) .. +1 (vertical stretch)
+  tumbleYaw?: number; // hit spin-out / fall yaw around center of mass (rad)
+  tumblePitch?: number; // hit flip / fall pitch around center of mass (rad)
+  tumbleRoll?: number; // hit flip / fall roll around center of mass (rad)
+  bumpRoll?: number; // transient roll lean from car-to-car slams (rad)
+  bumpPitch?: number; // transient squat/dive pitch from rear-end slams (rad)
+  time: number;
+  dt: number;
+}
+
+export interface ExtendedKartRig {
+  group: THREE.Group;
+  vehicleId: string;
   isDriftVehicle: boolean;
+  update: (state: KartAnimState) => void;
+  setExpression: (expr: string) => void;
   setPaintColor?: (hex: string) => void;
+  dispose: () => void;
 }
 
 export const DRIFT_VEHICLES: DriftVehicleMeta[] = [
@@ -250,7 +273,7 @@ export function isDriftVehicleId(id: string): boolean {
 }
 
 export function isValidRacerId(id: string): boolean {
-  return isDriftVehicleId(id) || VOXEL_ANIMALS.some((a) => a.id === id);
+  return isDriftVehicleId(id);
 }
 
 export function getDriftVehicleMeta(id: string): DriftVehicleMeta | undefined {
@@ -524,7 +547,7 @@ const VEHICLE_HANDLING_PROFILES: Record<string, VehicleHandlingProfile> = {
   },
 };
 
-export const CLASSIC_KART_HANDLING: VehicleHandlingProfile = {
+export const DEFAULT_VEHICLE_HANDLING: VehicleHandlingProfile = {
   maxSpeedScale: 0.995,
   boostSpeedScale: 1.005,
   accelScale: 1.14,
@@ -538,11 +561,11 @@ export const CLASSIC_KART_HANDLING: VehicleHandlingProfile = {
   mass: 0.88,
   knockbackTakenScale: 1.1,
   hitSlowRetention: 0.95,
-  archetype: 'Classic Kart',
+  archetype: 'Balanced',
 };
 
 export function getVehicleHandling(id: string): VehicleHandlingProfile {
-  return VEHICLE_HANDLING_PROFILES[id] ?? CLASSIC_KART_HANDLING;
+  return VEHICLE_HANDLING_PROFILES[id] ?? DEFAULT_VEHICLE_HANDLING;
 }
 
 /** Normalized 0..100 launch acceleration rating derived directly from the physics profile. */
@@ -601,12 +624,14 @@ export function getRacerMeta(id: string, paintHex?: string): RacerMeta {
       vehicleClass: drift.vehicleClass,
     };
   }
-  const animal = VOXEL_ANIMALS.find((a) => a.id === id) ?? VOXEL_ANIMALS[0];
+  const fallback = DRIFT_VEHICLES.find((v) => v.id === DEFAULT_PLAYER_VEHICLE_ID) ?? DRIFT_VEHICLES[0];
+  const activeHex = paintHex || fallback.defaultPaintHex;
   return {
-    id: animal.id,
-    name: animal.name,
-    primaryColor: animal.primaryColor,
-    isDriftVehicle: false,
+    id: fallback.id,
+    name: fallback.name,
+    primaryColor: hexStringToNumber(activeHex),
+    isDriftVehicle: true,
+    vehicleClass: fallback.vehicleClass,
   };
 }
 
@@ -637,8 +662,7 @@ export function createDriftKartRig(
   const resolvedId = meta.id;
   const builder = get3DModelBuilder(resolvedId);
   if (!builder) {
-    const fallback = createVoxelKartRig('fox');
-    return { ...fallback, isDriftVehicle: false };
+    return createDriftKartRig(DEFAULT_PLAYER_VEHICLE_ID, options);
   }
 
   const paintHex = options?.paintHex || get3DDefaultPaint(resolvedId);
@@ -748,7 +772,7 @@ export function createDriftKartRig(
     const sq = Math.max(-0.65, Math.min(0.65, s.squash ?? 0));
     const airH = s.airHeight ?? 0;
 
-    // Volume-preserving squash & stretch matching voxelCharacters.ts (+ = vertical stretch, - = flat squash)
+    // Volume-preserving squash & stretch (+ = vertical stretch, - = flat squash)
     const sx = baseScale * (1 - sq * 0.24);
     const sy = baseScale * Math.max(0.68, 1 + sq * 0.28);
     const sz = baseScale * (1 - sq * 0.16);
@@ -858,11 +882,11 @@ export function createDriftKartRig(
 
   return {
     group,
-    animalId: resolvedId,
+    vehicleId: resolvedId,
     isDriftVehicle: true,
     update,
     setExpression: () => {
-      // Drift vehicles do not use animal facial expressions
+      // Drift cars have no facial expressions
     },
     setPaintColor: (hex: string) => {
       built.setPaintColor(hex);
@@ -875,9 +899,5 @@ export function createAnyKartRig(
   id: string,
   options?: { paintHex?: string; maxAnisotropy?: number }
 ): ExtendedKartRig {
-  if (isDriftVehicleId(id)) {
-    return createDriftKartRig(id, options);
-  }
-  const rig = createVoxelKartRig(id);
-  return { ...rig, isDriftVehicle: false };
+  return createDriftKartRig(isDriftVehicleId(id) ? id : DEFAULT_PLAYER_VEHICLE_ID, options);
 }

@@ -24,9 +24,8 @@ import {
   getVehicleWeightRating,
   isDriftVehicleId,
 } from '../scene/driftVehicles';
-import { VOXEL_ANIMALS } from '../scene/voxelCharacters';
 
-type GarageTab = 'all' | 'track' | 'garage' | 'classic';
+type GarageTab = 'all' | 'track' | 'garage';
 
 interface GarageModalProps {
   equippedId: string;
@@ -61,8 +60,6 @@ const CAMERA_ANGLES: Array<{
   { key: 'front', label: 'Front', pos: [0, 1.8, 8.0], target: [0, 0.85, 0] },
   { key: 'top', label: 'Top', pos: [0.05, 9.8, 1.2], target: [0, 0.6, 0] },
 ];
-
-const hexColor = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
 
 function detectSoftwareGl(): boolean {
   try {
@@ -185,19 +182,6 @@ export function GarageModal({
     if (activeTab === 'garage') {
       return driftItems.filter((v) => !v.onTrackDefault);
     }
-    if (activeTab === 'classic') {
-      return VOXEL_ANIMALS.map((a) => ({
-        id: a.id,
-        name: a.name,
-        subtitle: 'Classic Voxel Kart',
-        badge: 'Classic',
-        archetype: getVehicleHandling(a.id).archetype,
-        colorHex: hexColor(a.primaryColor),
-        isDrift: false,
-        onTrackDefault: false,
-        stats: buildRealStats(a.id),
-      }));
-    }
     return driftItems;
   }, [activeTab, paintByVehicle]);
 
@@ -221,19 +205,19 @@ export function GarageModal({
           },
         }
       : {
-          id: selectedId,
-          name: VOXEL_ANIMALS.find((a) => a.id === selectedId)?.name ?? 'Racer',
-          subtitle: 'Classic Voxel Kart',
-          badge: 'Classic',
-          archetype: getVehicleHandling(selectedId).archetype,
-          colorHex: hexColor(VOXEL_ANIMALS.find((a) => a.id === selectedId)?.primaryColor ?? 0x3ba4e6),
-          isDrift: false,
-          onTrackDefault: false,
+          id: DRIFT_VEHICLES[0].id,
+          name: DRIFT_VEHICLES[0].name,
+          subtitle: DRIFT_VEHICLES[0].nameFa,
+          badge: DRIFT_VEHICLES[0].classLabel,
+          archetype: getVehicleHandling(DRIFT_VEHICLES[0].id).archetype,
+          colorHex: currentPaintHex || DRIFT_VEHICLES[0].defaultPaintHex,
+          isDrift: true,
+          onTrackDefault: DRIFT_VEHICLES[0].onTrackDefault,
           stats: {
-            speed: getVehicleSpeedRating(selectedId),
-            launch: getVehicleLaunchRating(selectedId),
-            drift: getVehicleDriftRating(selectedId),
-            weight: getVehicleWeightRating(selectedId),
+            speed: getVehicleSpeedRating(DRIFT_VEHICLES[0].id),
+            launch: getVehicleLaunchRating(DRIFT_VEHICLES[0].id),
+            drift: getVehicleDriftRating(DRIFT_VEHICLES[0].id),
+            weight: getVehicleWeightRating(DRIFT_VEHICLES[0].id),
           },
         });
 
@@ -542,7 +526,7 @@ export function GarageModal({
                 Garage
               </h2>
               <p className="mt-0.5 text-[11px] text-slate-400">
-                16 drift vehicles · 6 racing on track · 10 classic karts
+                16 drift cars · 8 racing on track
               </p>
             </div>
           </div>
@@ -657,13 +641,12 @@ export function GarageModal({
           {/* Right: Catalog, Paint Swatches, Stats & Equip */}
           <div className="flex w-full shrink-0 flex-col border-t border-white/10 bg-[#0d152a] md:w-[340px] md:border-l md:border-t-0">
             {/* Filter Tabs */}
-            <div className="grid grid-cols-4 gap-1 border-b border-white/10 p-2.5">
+            <div className="grid grid-cols-3 gap-1 border-b border-white/10 p-2.5">
               {(
                 [
                   { id: 'all', label: 'All 16' },
                   { id: 'track', label: 'Track 6' },
                   { id: 'garage', label: 'Stored 10' },
-                  { id: 'classic', label: 'Classic' },
                 ] as Array<{ id: GarageTab; label: string }>
               ).map((tab) => {
                 const active = activeTab === tab.id;
