@@ -7,6 +7,7 @@ interface MainMenuProps {
   muted: boolean;
   onQuickRace: () => void;
   onSetup: () => void;
+  onRankings: () => void;
   onToggleMute: () => void;
 }
 
@@ -16,6 +17,7 @@ export const MainMenu = memo(function MainMenu({
   muted,
   onQuickRace,
   onSetup,
+  onRankings,
   onToggleMute,
 }: MainMenuProps) {
   return (
@@ -57,6 +59,13 @@ export const MainMenu = memo(function MainMenu({
           className="flex h-12 items-center justify-center rounded-2xl border border-white/18 bg-white/8 font-display text-base font-semibold uppercase tracking-wider text-white transition-colors hover:bg-white/14 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
         >
           Setup
+        </button>
+        <button
+          type="button"
+          onClick={onRankings}
+          className="flex h-12 items-center justify-center rounded-2xl border border-white/18 bg-white/8 font-display text-base font-semibold uppercase tracking-wider text-white transition-colors hover:bg-white/14 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
+        >
+          Rankings
         </button>
         <p className="text-center text-xs text-slate-400">Enter or Space starts Quick Race</p>
       </div>

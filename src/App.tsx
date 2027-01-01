@@ -11,8 +11,18 @@ import { MainMenu } from './components/MainMenu';
 import { SetupScreen } from './components/SetupScreen';
 import { PauseMenu } from './components/PauseMenu';
 import { ControlHints } from './components/ControlHints';
+import { RankingsScreen } from './components/RankingsScreen';
 import { DEFAULT_PLAYER_VEHICLE_ID, getRacerMeta, isValidRacerId } from './scene/driftVehicles';
 import { getNextArena, isArenaId, pickRandomArena } from './ui/arenaCatalog';
+import {
+  applyRaceToSeason,
+  loadSeason,
+  raceResultKey,
+  rankSeason,
+  saveSeason,
+  withPlayerName,
+  type SeasonState,
+} from './ui/seasonStandings';
 
 type GameScreen = 'loading' | 'menu' | 'setup' | 'race' | 'viewer';
 
@@ -152,6 +162,9 @@ export default function App() {
     }
   });
   const [telemetry, setTelemetry] = useState<DriveTelemetry>(INITIAL_TELEMETRY);
+  const [season, setSeason] = useState<SeasonState>(() => loadSeason());
+  const [rankingsOpen, setRankingsOpen] = useState(false);
+  const finishRecordedRef = useRef(false);
   const [viewportMounted, setViewportMounted] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
   const [loadProgress, setLoadProgress] = useState(8);
@@ -165,8 +178,10 @@ export default function App() {
   const kartName = getRacerMeta(driverId, paintByVehicle[driverId]).name;
   const raceHeld = !devTools && (screen !== 'race' || !sceneReady);
   const showLoading = !devTools && (!sceneReady || screen === 'loading');
-  const showMenu = !devTools && sceneReady && screen === 'menu';
-  const showSetup = !devTools && sceneReady && screen === 'setup';
+  const showMenu = !devTools && sceneReady && screen === 'menu' && !rankingsOpen;
+  const showSetup = !devTools && sceneReady && screen === 'setup' && !rankingsOpen;
+  const showRankings = !devTools && sceneReady && rankingsOpen;
+  const seasonRows = useMemo(() => rankSeason(season, driverId), [season, driverId]);
   const showRaceUi = cameraMode === 'drive' && (devTools || screen === 'race') && sceneReady;
   const showHints =
     showRaceUi && !hintsSeen && !paused && telemetry.countdownStep !== null && !telemetry.raceFinished;
@@ -278,6 +293,8 @@ export default function App() {
     setPaused(false);
     setGarageOpen(false);
     setTelemetry(INITIAL_TELEMETRY);
+    setRankingsOpen(false);
+    finishRecordedRef.current = false;
     setResetCounter((c) => c + 1);
     if (!sceneReady) {
       pendingRaceAfterLoad.current = true;
@@ -294,13 +311,52 @@ export default function App() {
   const handleOpenSetup = useCallback(() => {
     setPaused(false);
     setGarageOpen(false);
+    setRankingsOpen(false);
     setScreen(sceneReady ? 'setup' : 'loading');
   }, [sceneReady]);
 
   const handleBackToMenu = useCallback(() => {
     setPaused(false);
     setGarageOpen(false);
+    setRankingsOpen(false);
     setScreen('menu');
+  }, []);
+
+  const handleOpenRankings = useCallback(() => {
+    setGarageOpen(false);
+    setRankingsOpen(true);
+  }, []);
+
+  const handleCloseRankings = useCallback(() => {
+    setRankingsOpen(false);
+  }, []);
+
+  const handlePlayerNameChange = useCallback((name: string) => {
+    setSeason((prev) => {
+      const next = withPlayerName(prev, name);
+      saveSeason(next);
+      return next;
+    });
+  }, []);
+
+  const handleDriveTelemetry = useCallback((next: DriveTelemetry) => {
+    setTelemetry(next);
+    if (!next.raceFinished) {
+      finishRecordedRef.current = false;
+      return;
+    }
+    if (finishRecordedRef.current || next.standings.length === 0) return;
+    finishRecordedRef.current = true;
+    setSeason((prev) => {
+      const results = next.standings.map((row) => ({
+          isPlayer: row.isPlayer,
+          vehicleId: row.vehicleId,
+          position: row.position,
+        }));
+      const updated = applyRaceToSeason(prev, results, raceResultKey(results, next.totalRaceTimeMs));
+      saveSeason(updated);
+      return updated;
+    });
   }, []);
 
   const handleRandomArena = useCallback(() => {
@@ -329,6 +385,8 @@ export default function App() {
     setPaused(false);
     setPauseControlsOpen(false);
     setTelemetry(INITIAL_TELEMETRY);
+    setRankingsOpen(false);
+    finishRecordedRef.current = false;
     setResetCounter((c) => c + 1);
   }, []);
 
@@ -381,6 +439,11 @@ export default function App() {
         return;
       }
 
+      if (rankingsOpen && key === 'escape') {
+        handleCloseRankings();
+        return;
+      }
+
       if (showSetup && key === 'escape') {
         handleBackToMenu();
         return;
@@ -418,6 +481,8 @@ export default function App() {
     handleReset,
     handleQuickRace,
     handleBackToMenu,
+    handleCloseRankings,
+    rankingsOpen,
     showMenu,
     showSetup,
     showRaceUi,
@@ -511,7 +576,7 @@ export default function App() {
           muted={muted}
           onUserOrbit={handleUserOrbit}
           onProgress={handleProgress}
-          onDriveTelemetry={setTelemetry}
+          onDriveTelemetry={handleDriveTelemetry}
           onScrubConsumed={handleScrubConsumed}
           onReady={handleSceneReady}
           onLoadProgress={handleLoadProgress}
@@ -563,6 +628,10 @@ export default function App() {
           onPause={handlePause}
           onNextTrack={handleNextTrack}
           onOpenSetup={handleOpenSetup}
+          onOpenRankings={handleOpenRankings}
+          playerName={season.playerName}
+          seasonRows={seasonRows}
+          rankingsOpen={rankingsOpen}
         />
       )}
 
@@ -595,7 +664,17 @@ export default function App() {
           muted={muted}
           onQuickRace={handleQuickRace}
           onSetup={handleOpenSetup}
+          onRankings={handleOpenRankings}
           onToggleMute={handleToggleMute}
+        />
+      )}
+
+      {showRankings && (
+        <RankingsScreen
+          rows={seasonRows}
+          playerName={season.playerName}
+          onPlayerNameChange={handlePlayerNameChange}
+          onBack={handleCloseRankings}
         />
       )}
 
